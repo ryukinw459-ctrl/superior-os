@@ -14,9 +14,20 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Stats = game:GetService("Stats")
+local UserInputService = game:GetService("UserInputService")
 
 local Camera = workspace.CurrentCamera
 local LocalPlayer = Players.LocalPlayer
+
+-- PlayerModule supplies the actual mobile joystick / keyboard input vector.
+local PlayerControls = nil
+pcall(function()
+    local PlayerScripts = LocalPlayer:WaitForChild("PlayerScripts", 10)
+    local PlayerModule = PlayerScripts and PlayerScripts:WaitForChild("PlayerModule", 10)
+    if PlayerModule then
+        PlayerControls = require(PlayerModule):GetControls()
+    end
+end)
 
 --==================================================
 -- CONFIGURATION
@@ -591,39 +602,30 @@ local DownBtn = criarBotao(
 UpBtn.Visible = false
 DownBtn.Visible = false
 
--- Para quando o dedo/mouse solta, mesmo fora do botão
+-- Mantém a direção vertical enquanto o botão estiver pressionado.
+local toqueVerticalAtivo = nil
 
 local function segurar(btn, direcao)
-
     btn.InputBegan:Connect(function(input)
-
         local tipo = input.UserInputType
-
         if tipo ~= Enum.UserInputType.Touch
             and tipo ~= Enum.UserInputType.MouseButton1 then
             return
         end
 
         direcaoVertical = direcao
-
-        local conexao
-
-        conexao = input.Changed:Connect(function()
-
-            local estado = input.UserInputState
-
-            if estado == Enum.UserInputState.End
-                or estado == Enum.UserInputState.Cancel then
-
-                conexao:Disconnect()
-
-                if direcaoVertical == direcao then
-                    direcaoVertical = 0
-                end
-            end
-        end)
+        toqueVerticalAtivo = input
     end)
 end
+
+UserInputService.InputEnded:Connect(function(input)
+    if toqueVerticalAtivo == input then
+        toqueVerticalAtivo = nil
+        direcaoVertical = 0
+    elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
+        direcaoVertical = 0
+    end
+end)
 
 segurar(UpBtn, 1)
 segurar(DownBtn, -1)
@@ -915,9 +917,35 @@ RunService.RenderStepped:Connect(function(deltaTime)
 
         if bolinha and bolinha.Parent then
             if controlandoBolinha then
-                local movimento = hum.MoveDirection * velocidadeVoo
-                local vertical = Vector3.new(0, direcaoVertical * velocidadeVoo, 0)
-                bolinha.Position = bolinha.Position + (movimento + vertical) * deltaTime
+                local moveVector = Vector3.zero
+
+                if PlayerControls then
+                    local ok, result = pcall(function()
+                        return PlayerControls:GetMoveVector()
+                    end)
+                    if ok and typeof(result) == "Vector3" then
+                        moveVector = result
+                    end
+                end
+
+                -- Convert joystick direction to world space using the camera.
+                local cam = workspace.CurrentCamera
+                local movimento = Vector3.zero
+                if cam then
+                    local right = Vector3.new(cam.CFrame.RightVector.X, 0, cam.CFrame.RightVector.Z)
+                    local forward = Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z)
+                    if right.Magnitude > 0 then right = right.Unit end
+                    if forward.Magnitude > 0 then forward = forward.Unit end
+                    movimento = right * moveVector.X - forward * moveVector.Z
+                end
+
+                if movimento.Magnitude > 1 then
+                    movimento = movimento.Unit
+                end
+
+                local vertical = Vector3.new(0, direcaoVertical, 0)
+                bolinha.Position = bolinha.Position
+                    + (movimento + vertical) * velocidadeVoo * deltaTime
             else
                 local posAlvo = (root.CFrame * CFrame.new(2.5, 2, 2.5)).Position
                 local alpha = math.clamp(deltaTime * 5, 0, 1)
@@ -1067,4 +1095,5 @@ print("SUPERIOR OS V6.2")
 print("COLOR SYSTEM: RED / WHITE / BLACK")
 print("OBSERVATION SYSTEM: ACTIVE")
 print("SPECTATOR ORB: READY")
+print("ORB INPUT:", PlayerControls and "PLAYER CONTROLS READY" or "FALLBACK INPUT")
 print("--------------------------------")
