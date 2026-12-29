@@ -1,10 +1,11 @@
-
 --[[
-    SUPERIOR OS V6.1
+    SUPERIOR OS V6.2
     SPECTATOR ORB + OBSERVATION HUD
 
     COLOR SYSTEM:
     RED / WHITE / BLACK
+
+    Use como LocalScript em StarterPlayer > StarterPlayerScripts.
 ]]
 
 if not game:IsLoaded() then game.Loaded:Wait() end
@@ -32,6 +33,9 @@ local inicioSessao = os.clock()
 local fps = 0
 local frames = 0
 local ultimoFPS = os.clock()
+
+local TOPO = 64              -- espaço para os botões do Roblox
+local ALTURA_TELA_PEQUENA = 600
 
 -- SUPERIOR COLOR PALETTE
 
@@ -104,7 +108,7 @@ local function label(parent, name, text, size, pos, color, textSize)
     return l
 end
 
-local function panel(name, size, pos)
+local function panel(name, size, pos, parent)
 
     local p = Instance.new("Frame")
 
@@ -116,7 +120,7 @@ local function panel(name, size, pos)
     p.BackgroundTransparency = 0.12
     p.BorderSizePixel = 0
 
-    p.Parent = ScreenGui
+    p.Parent = parent or ScreenGui
 
     corner(p, 5)
     stroke(p, RED, 1)
@@ -125,13 +129,13 @@ local function panel(name, size, pos)
 end
 
 --==================================================
--- HEADER
+-- HEADER (toque para abrir/fechar os painéis)
 --==================================================
 
 local Header = panel(
     "Header",
     UDim2.new(0, 205, 0, 57),
-    UDim2.new(0, 12, 0, 12)
+    UDim2.new(0, 12, 0, TOPO)
 )
 
 label(
@@ -144,7 +148,7 @@ label(
     21
 )
 
-label(
+local Subtitle = label(
     Header,
     "Subtitle",
     "SYSTEM ACTIVE",
@@ -154,6 +158,46 @@ label(
     10
 )
 
+local HeaderToggle = Instance.new("TextButton")
+HeaderToggle.Name = "Toggle"
+HeaderToggle.Size = UDim2.new(1,0,1,0)
+HeaderToggle.BackgroundTransparency = 1
+HeaderToggle.Text = ""
+HeaderToggle.Parent = Header
+
+-- Coluna rolável: nunca passa do fim da tela
+
+local Column = Instance.new("ScrollingFrame")
+Column.Name = "Column"
+Column.Position = UDim2.new(0,10,0,TOPO+65)
+Column.Size = UDim2.new(0,221,1,-(TOPO+73))
+Column.CanvasSize = UDim2.new(0,0,0,468)
+Column.BackgroundTransparency = 1
+Column.BorderSizePixel = 0
+Column.ScrollBarThickness = 3
+Column.ScrollBarImageColor3 = RED
+Column.ScrollingDirection = Enum.ScrollingDirection.Y
+Column.Parent = ScreenGui
+
+local columnLimit = Instance.new("UISizeConstraint")
+columnLimit.MaxSize = Vector2.new(221,468)
+columnLimit.Parent = Column
+
+local function mostrarPaineis(abrir)
+    Column.Visible = abrir
+    Subtitle.Text = abrir and "SYSTEM ACTIVE  [-]" or "SYSTEM ACTIVE  [+]"
+end
+
+local function telaPequena()
+    return Camera.ViewportSize.Y < ALTURA_TELA_PEQUENA
+end
+
+mostrarPaineis(not telaPequena())
+
+HeaderToggle.Activated:Connect(function()
+    mostrarPaineis(not Column.Visible)
+end)
+
 --==================================================
 -- SERVER MONITOR
 --==================================================
@@ -161,7 +205,7 @@ label(
 local Monitor = panel(
     "Monitor",
     UDim2.new(0, 130, 0, 57),
-    UDim2.new(1,-142,0,12)
+    UDim2.new(1,-142,0,TOPO)
 )
 
 local FPSLabel = label(
@@ -191,7 +235,8 @@ local PingLabel = label(
 local Diagnostics = panel(
     "Diagnostics",
     UDim2.new(0, 215, 0, 195),
-    UDim2.new(0,12,0,83)
+    UDim2.new(0,2,0,2),
+    Column
 )
 
 label(
@@ -267,7 +312,8 @@ local SessionStatus = diagnosticLine(163,"SESSION","ACTIVE")
 local ScanPanel = panel(
     "ObservationScan",
     UDim2.new(0,215,0,175),
-    UDim2.new(0,12,0,288)
+    UDim2.new(0,2,0,207),
+    Column
 )
 
 label(
@@ -317,7 +363,8 @@ PlayerLayout.Parent = PlayerList
 local Environment = panel(
     "Environment",
     UDim2.new(0,215,0,75),
-    UDim2.new(0,12,0,472)
+    UDim2.new(0,2,0,391),
+    Column
 )
 
 label(
@@ -372,7 +419,17 @@ Ring.BackgroundTransparency = 1
 Ring.Parent = Reticle
 
 corner(Ring,100)
-stroke(Ring,RED,2)
+local ringStroke = stroke(Ring,RED,2)
+
+-- Parte do anel fica quase transparente, assim a rotação aparece
+
+local ringGradient = Instance.new("UIGradient")
+ringGradient.Transparency = NumberSequence.new({
+    NumberSequenceKeypoint.new(0, 0),
+    NumberSequenceKeypoint.new(0.5, 0.9),
+    NumberSequenceKeypoint.new(1, 0)
+})
+ringGradient.Parent = ringStroke
 
 local InnerRing = Instance.new("Frame")
 
@@ -448,14 +505,14 @@ task.spawn(function()
     while ScreenGui.Parent do
 
         TweenService:Create(
-            Ring,
+            ringGradient,
             TweenInfo.new(
                 1.5,
                 Enum.EasingStyle.Sine,
                 Enum.EasingDirection.InOut
             ),
             {
-                Rotation = Ring.Rotation + 90
+                Rotation = ringGradient.Rotation + 90
             }
         ):Play()
 
@@ -503,7 +560,6 @@ local function criarBotao(nome,texto,tamanho,posicao,cor)
 
     btn.Font = Enum.Font.GothamBold
     btn.Active = true
-    btn.Draggable = true
 
     btn.Parent = ScreenGui
 
@@ -520,6 +576,8 @@ local MainBtn = criarBotao(
     UDim2.new(0.5,-50,0.83,0),
     RED
 )
+
+MainBtn.Draggable = true
 
 local UpBtn = criarBotao(
     "UpBtn",
@@ -540,21 +598,42 @@ local DownBtn = criarBotao(
 UpBtn.Visible = false
 DownBtn.Visible = false
 
-UpBtn.MouseButton1Down:Connect(function()
-    direcaoVertical = 1
-end)
+-- Para quando o dedo/mouse solta, mesmo fora do botão
 
-UpBtn.MouseButton1Up:Connect(function()
-    direcaoVertical = 0
-end)
+local function segurar(btn, direcao)
 
-DownBtn.MouseButton1Down:Connect(function()
-    direcaoVertical = -1
-end)
+    btn.InputBegan:Connect(function(input)
 
-DownBtn.MouseButton1Up:Connect(function()
-    direcaoVertical = 0
-end)
+        local tipo = input.UserInputType
+
+        if tipo ~= Enum.UserInputType.Touch
+            and tipo ~= Enum.UserInputType.MouseButton1 then
+            return
+        end
+
+        direcaoVertical = direcao
+
+        local conexao
+
+        conexao = input.Changed:Connect(function()
+
+            local estado = input.UserInputState
+
+            if estado == Enum.UserInputState.End
+                or estado == Enum.UserInputState.Cancel then
+
+                conexao:Disconnect()
+
+                if direcaoVertical == direcao then
+                    direcaoVertical = 0
+                end
+            end
+        end)
+    end)
+end
+
+segurar(UpBtn, 1)
+segurar(DownBtn, -1)
 
 --==================================================
 -- ORB CREATION
@@ -578,6 +657,15 @@ local function atualizarOrbe()
 
     bolinha.CanCollide = false
     bolinha.Anchored = false
+
+    local char = LocalPlayer.Character
+
+    local root = char and
+        char:FindFirstChild("HumanoidRootPart")
+
+    if root then
+        bolinha.CFrame = root.CFrame*CFrame.new(2.5,2,2.5)
+    end
 
     bolinha.Parent = workspace
 
@@ -639,6 +727,11 @@ MainBtn.MouseButton1Click:Connect(function()
         Camera.CameraSubject = bolinha
 
         OrbStatus.Text = "PILOT MODE"
+
+        -- libera a área do joystick no celular
+        if telaPequena() then
+            mostrarPaineis(false)
+        end
 
     else
 
@@ -818,13 +911,22 @@ RunService.RenderStepped:Connect(function()
 
     if root and hum then
 
-        HealthLabel.Text = math.floor(hum.Health).."%"
+        local proporcao = math.clamp(
+            hum.Health / math.max(hum.MaxHealth,1),
+            0,
+            1
+        )
+
+        HealthLabel.Text = math.max(0, math.ceil(proporcao*100 - 0.001)).."%"
 
         if hum.Health <= 0 then
             HealthLabel.TextColor3 = RED
         else
             HealthLabel.TextColor3 = WHITE
         end
+
+        -- a orbe aparece desde o início (e volta se for destruída)
+        atualizarOrbe()
 
         if controlandoBolinha and bolinha
             and bolinha.Parent and velocityMotor then
@@ -957,6 +1059,8 @@ LocalPlayer.CharacterAdded:Connect(function(char)
     UpBtn.Visible = false
     DownBtn.Visible = false
 
+    OrbStatus.Text = "COMPANION"
+
     task.wait(1)
 
     local hum = char:FindFirstChildOfClass("Humanoid")
@@ -972,7 +1076,7 @@ end)
 --==================================================
 
 print("--------------------------------")
-print("SUPERIOR OS V6.1")
+print("SUPERIOR OS V6.2")
 print("COLOR SYSTEM: RED / WHITE / BLACK")
 print("OBSERVATION SYSTEM: ACTIVE")
 print("SPECTATOR ORB: READY")
