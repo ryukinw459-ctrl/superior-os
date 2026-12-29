@@ -22,12 +22,9 @@ local LocalPlayer = Players.LocalPlayer
 -- CONFIGURATION
 --==================================================
 
-local controlandoBolinha = false
 local bolinha = nil
 local velocityMotor = nil
 
-local velocidadeVoo = 45
-local direcaoVertical = 0
 
 local inicioSessao = os.clock()
 local fps = 0
@@ -534,102 +531,6 @@ task.spawn(function()
 end)
 
 --==================================================
--- ORB BUTTONS
---==================================================
-
-local function criarBotao(nome,texto,tamanho,posicao,cor)
-
-    local btn = Instance.new("TextButton")
-
-    btn.Name = nome
-    btn.Size = tamanho
-    btn.Position = posicao
-
-    btn.BackgroundColor3 = DARK
-    btn.BackgroundTransparency = 0.28
-
-    btn.Text = texto
-    btn.TextColor3 = cor
-    btn.TextSize = 13
-
-    btn.Font = Enum.Font.GothamBold
-    btn.Active = true
-
-    btn.Parent = ScreenGui
-
-    corner(btn,100)
-    stroke(btn,cor,2)
-
-    return btn
-end
-
-local MainBtn = criarBotao(
-    "MainBtn",
-    "CONTROL ORB",
-    UDim2.new(0,100,0,48),
-    UDim2.new(0.5,-50,0.83,0),
-    RED
-)
-
-MainBtn.Draggable = true
-
-local UpBtn = criarBotao(
-    "UpBtn",
-    "▲",
-    UDim2.new(0,55,0,55),
-    UDim2.new(1,-70,0.55,-60),
-    WHITE
-)
-
-local DownBtn = criarBotao(
-    "DownBtn",
-    "▼",
-    UDim2.new(0,55,0,55),
-    UDim2.new(1,-70,0.55,5),
-    WHITE
-)
-
-UpBtn.Visible = false
-DownBtn.Visible = false
-
--- Para quando o dedo/mouse solta, mesmo fora do botão
-
-local function segurar(btn, direcao)
-
-    btn.InputBegan:Connect(function(input)
-
-        local tipo = input.UserInputType
-
-        if tipo ~= Enum.UserInputType.Touch
-            and tipo ~= Enum.UserInputType.MouseButton1 then
-            return
-        end
-
-        direcaoVertical = direcao
-
-        local conexao
-
-        conexao = input.Changed:Connect(function()
-
-            local estado = input.UserInputState
-
-            if estado == Enum.UserInputState.End
-                or estado == Enum.UserInputState.Cancel then
-
-                conexao:Disconnect()
-
-                if direcaoVertical == direcao then
-                    direcaoVertical = 0
-                end
-            end
-        end)
-    end)
-end
-
-segurar(UpBtn, 1)
-segurar(DownBtn, -1)
-
---==================================================
 -- ORB CREATION
 --==================================================
 
@@ -684,68 +585,6 @@ local function atualizarOrbe()
 
     antiGrav.Parent = bolinha
 end
-
---==================================================
--- ORB CONTROL
---==================================================
-
-MainBtn.MouseButton1Click:Connect(function()
-
-    local char = LocalPlayer.Character
-
-    local root = char and
-        char:FindFirstChild("HumanoidRootPart")
-
-    local hum = char and
-        char:FindFirstChildOfClass("Humanoid")
-
-    if not root or not hum then
-        return
-    end
-
-    controlandoBolinha = not controlandoBolinha
-
-    if controlandoBolinha then
-
-        root.Anchored = true
-
-        MainBtn.Text = "RETURN"
-        MainBtn.TextColor3 = WHITE
-
-        UpBtn.Visible = true
-        DownBtn.Visible = true
-
-        atualizarOrbe()
-
-        bolinha.CFrame = root.CFrame*CFrame.new(0,4,-5)
-
-        Camera.CameraSubject = bolinha
-
-        OrbStatus.Text = "PILOT MODE"
-
-        -- libera a área do joystick no celular
-        if telaPequena() then
-            mostrarPaineis(false)
-        end
-
-    else
-
-        root.Anchored = false
-
-        MainBtn.Text = "CONTROL ORB"
-        MainBtn.TextColor3 = RED
-
-        UpBtn.Visible = false
-        DownBtn.Visible = false
-
-        direcaoVertical = 0
-
-        Camera.CameraSubject = hum
-
-        OrbStatus.Text = "COMPANION"
-
-    end
-end)
 
 --==================================================
 -- PLAYER SCANNER
@@ -927,14 +766,7 @@ RunService.RenderStepped:Connect(function()
         -- a orbe aparece desde o início (e volta se for destruída)
         atualizarOrbe()
 
-        if controlandoBolinha and bolinha
-            and bolinha.Parent and velocityMotor then
-
-            velocityMotor.VectorVelocity =
-                (hum.MoveDirection*velocidadeVoo) +
-                (Vector3.new(0,direcaoVertical,0)*velocidadeVoo)
-
-        elseif bolinha and bolinha.Parent and velocityMotor then
+        if bolinha and bolinha.Parent and velocityMotor then
 
             local posAlvo =
                 (root.CFrame*CFrame.new(2.5,2,2.5)).Position
@@ -1041,37 +873,6 @@ task.spawn(function()
         task.wait(1)
 
     end
-end)
-
---==================================================
--- RESPAWN HANDLING
---==================================================
-
-LocalPlayer.CharacterAdded:Connect(function(char)
-
-    controlandoBolinha = false
-    direcaoVertical = 0
-
-    MainBtn.Text = "CONTROL ORB"
-    MainBtn.TextColor3 = RED
-
-    UpBtn.Visible = false
-    DownBtn.Visible = false
-
-    OrbStatus.Text = "COMPANION"
-
-    task.wait(1)
-
-    local hum = char:FindFirstChildOfClass("Humanoid")
-
-    if workspace.CurrentCamera then
-        Camera = workspace.CurrentCamera
-    end
-
-    if hum and Camera then
-        Camera.CameraSubject = hum
-    end
-
 end)
 
 --==================================================

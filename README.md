@@ -6,7 +6,7 @@ HUD de observação e orbe espectador para Roblox. Cores: vermelho, branco e pre
 
 - Diagnóstico do personagem, lista de jogadores com vida e distância, FPS e ping
 - Mira central animada
-- Orbe pilotável com botões ▲ ▼ (visível só para você)
+- Orbe que acompanha o personagem (visível só para você)
 
 ## Como usar
 
