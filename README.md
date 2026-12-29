@@ -18,5 +18,5 @@ No celular, toque em **SUPERIOR OS** para abrir ou fechar os painéis.
 
 ## Versões
 
-- **V6.2:** layout para celular, botões ▲ ▼ não travam, vida em porcentagem, anel com rotação visível, status corrigido ao renascer, orbe desde o início
+- **V6.2:** layout para celular, botões ▲ ▼ não travam, vida em porcentagem, status corrigido ao renascer, orbe desde o início
 - **V6.1:** versão anterior

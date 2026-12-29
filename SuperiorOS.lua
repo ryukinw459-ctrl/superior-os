@@ -421,15 +421,9 @@ Ring.Parent = Reticle
 corner(Ring,100)
 local ringStroke = stroke(Ring,RED,2)
 
--- Parte do anel fica quase transparente, assim a rotação aparece
-
-local ringGradient = Instance.new("UIGradient")
-ringGradient.Transparency = NumberSequence.new({
-    NumberSequenceKeypoint.new(0, 0),
-    NumberSequenceKeypoint.new(0.5, 0.9),
-    NumberSequenceKeypoint.new(1, 0)
-})
-ringGradient.Parent = ringStroke
+-- A rotação é aplicada ao Frame do anel.
+-- UIGradient não pode ser colocado dentro de UIStroke; isso causava
+-- um erro de execução antes de os botões serem criados.
 
 local InnerRing = Instance.new("Frame")
 
@@ -505,14 +499,14 @@ task.spawn(function()
     while ScreenGui.Parent do
 
         TweenService:Create(
-            ringGradient,
+            Ring,
             TweenInfo.new(
                 1.5,
                 Enum.EasingStyle.Sine,
                 Enum.EasingDirection.InOut
             ),
             {
-                Rotation = ringGradient.Rotation + 90
+                Rotation = Ring.Rotation + 90
             }
         ):Play()
 
@@ -694,7 +688,7 @@ end
 -- ORB CONTROL
 --==================================================
 
-MainBtn.MouseButton1Click:Connect(function()
+MainBtn.Activated:Connect(function()
 
     local char = LocalPlayer.Character
 
@@ -901,6 +895,10 @@ end
 
 RunService.RenderStepped:Connect(function()
 
+    if workspace.CurrentCamera then
+        Camera = workspace.CurrentCamera
+    end
+
     local char = LocalPlayer.Character
 
     local root = char and
@@ -1065,7 +1063,11 @@ LocalPlayer.CharacterAdded:Connect(function(char)
 
     local hum = char:FindFirstChildOfClass("Humanoid")
 
-    if hum then
+    if workspace.CurrentCamera then
+        Camera = workspace.CurrentCamera
+    end
+
+    if hum and Camera then
         Camera.CameraSubject = hum
     end
 
