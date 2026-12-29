@@ -14,20 +14,9 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Stats = game:GetService("Stats")
-local UserInputService = game:GetService("UserInputService")
 
 local Camera = workspace.CurrentCamera
 local LocalPlayer = Players.LocalPlayer
-
--- PlayerModule supplies the actual mobile joystick / keyboard input vector.
-local PlayerControls = nil
-pcall(function()
-    local PlayerScripts = LocalPlayer:WaitForChild("PlayerScripts", 10)
-    local PlayerModule = PlayerScripts and PlayerScripts:WaitForChild("PlayerModule", 10)
-    if PlayerModule then
-        PlayerControls = require(PlayerModule):GetControls()
-    end
-end)
 
 --==================================================
 -- CONFIGURATION
@@ -35,6 +24,7 @@ end)
 
 local controlandoBolinha = false
 local bolinha = nil
+local velocityMotor = nil
 
 local velocidadeVoo = 45
 local direcaoVertical = 0
@@ -49,16 +39,16 @@ local ALTURA_TELA_PEQUENA = 600
 
 -- SUPERIOR COLOR PALETTE
 
-local RED = Color3.fromRGB(235, 15, 35)
-local WHITE = Color3.fromRGB(255, 255, 255)
-local DARK = Color3.fromRGB(5, 5, 7)
-local GREY = Color3.fromRGB(155, 155, 165)
+local RED = Color3.fromRGB(0, 220, 255) -- ciano holográfico
+local WHITE = Color3.fromRGB(225, 250, 255)
+local DARK = Color3.fromRGB(4, 18, 28)
+local GREY = Color3.fromRGB(130, 190, 205)
 local BLACK = Color3.fromRGB(0, 0, 0)
 
 local cicloCores = {
-    RED,
-    WHITE,
-    Color3.fromRGB(25, 25, 28)
+    Color3.fromRGB(0, 220, 255),
+    Color3.fromRGB(235, 255, 255),
+    Color3.fromRGB(40, 105, 190)
 }
 
 --==================================================
@@ -92,7 +82,7 @@ local function stroke(obj, color, thickness)
     local s = Instance.new("UIStroke")
     s.Color = color or RED
     s.Thickness = thickness or 1
-    s.Transparency = 0.2
+    s.Transparency = 0.08
     s.Parent = obj
     return s
 end
@@ -127,7 +117,7 @@ local function panel(name, size, pos, parent)
     p.Position = pos
 
     p.BackgroundColor3 = DARK
-    p.BackgroundTransparency = 0.12
+    p.BackgroundTransparency = 0.30
     p.BorderSizePixel = 0
 
     p.Parent = parent or ScreenGui
@@ -556,7 +546,7 @@ local function criarBotao(nome,texto,tamanho,posicao,cor)
     btn.Position = posicao
 
     btn.BackgroundColor3 = DARK
-    btn.BackgroundTransparency = 0.1
+    btn.BackgroundTransparency = 0.28
 
     btn.Text = texto
     btn.TextColor3 = cor
@@ -602,30 +592,39 @@ local DownBtn = criarBotao(
 UpBtn.Visible = false
 DownBtn.Visible = false
 
--- Mantém a direção vertical enquanto o botão estiver pressionado.
-local toqueVerticalAtivo = nil
+-- Para quando o dedo/mouse solta, mesmo fora do botão
 
 local function segurar(btn, direcao)
+
     btn.InputBegan:Connect(function(input)
+
         local tipo = input.UserInputType
+
         if tipo ~= Enum.UserInputType.Touch
             and tipo ~= Enum.UserInputType.MouseButton1 then
             return
         end
 
         direcaoVertical = direcao
-        toqueVerticalAtivo = input
+
+        local conexao
+
+        conexao = input.Changed:Connect(function()
+
+            local estado = input.UserInputState
+
+            if estado == Enum.UserInputState.End
+                or estado == Enum.UserInputState.Cancel then
+
+                conexao:Disconnect()
+
+                if direcaoVertical == direcao then
+                    direcaoVertical = 0
+                end
+            end
+        end)
     end)
 end
-
-UserInputService.InputEnded:Connect(function(input)
-    if toqueVerticalAtivo == input then
-        toqueVerticalAtivo = nil
-        direcaoVertical = 0
-    elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
-        direcaoVertical = 0
-    end
-end)
 
 segurar(UpBtn, 1)
 segurar(DownBtn, -1)
@@ -635,50 +634,62 @@ segurar(DownBtn, -1)
 --==================================================
 
 local function atualizarOrbe()
+
     if bolinha and bolinha.Parent then
-        return bolinha
+        return
     end
 
-    -- Orb ancorada: movimento controlado pelo RenderStepped,
-    -- sem depender da simulação de física/rede do jogo.
     bolinha = Instance.new("Part")
+
     bolinha.Name = "SpectatorOrb"
     bolinha.Shape = Enum.PartType.Ball
-    bolinha.Size = Vector3.new(1.3, 1.3, 1.3)
+
+    bolinha.Size = Vector3.new(1.3,1.3,1.3)
+
     bolinha.Material = Enum.Material.Neon
     bolinha.Color = RED
-    bolinha.Transparency = 0
-    bolinha.CastShadow = false
+    bolinha.Transparency = 0.08
+
     bolinha.CanCollide = false
-    bolinha.CanTouch = false
-    bolinha.CanQuery = false
-    bolinha.Anchored = true
+    bolinha.Anchored = false
 
     local char = LocalPlayer.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
+
+    local root = char and
+        char:FindFirstChild("HumanoidRootPart")
+
     if root then
-        bolinha.CFrame = root.CFrame * CFrame.new(2.5, 2, 2.5)
-    else
-        bolinha.CFrame = Camera.CFrame * CFrame.new(0, 0, -5)
+        bolinha.CFrame = root.CFrame*CFrame.new(2.5,2,2.5)
     end
 
     bolinha.Parent = workspace
 
-    local light = Instance.new("PointLight")
-    light.Name = "OrbGlow"
-    light.Color = RED
-    light.Brightness = 1.5
-    light.Range = 9
-    light.Parent = bolinha
+    local att = Instance.new("Attachment")
+    att.Parent = bolinha
 
-    return bolinha
+    velocityMotor = Instance.new("LinearVelocity")
+
+    velocityMotor.Attachment0 = att
+    velocityMotor.MaxForce = 100000
+
+    velocityMotor.Parent = bolinha
+
+    local antiGrav = Instance.new("BodyForce")
+
+    antiGrav.Force = Vector3.new(
+        0,
+        bolinha:GetMass()*workspace.Gravity,
+        0
+    )
+
+    antiGrav.Parent = bolinha
 end
 
 --==================================================
 -- ORB CONTROL
 --==================================================
 
-MainBtn.Activated:Connect(function()
+MainBtn.MouseButton1Click:Connect(function()
 
     local char = LocalPlayer.Character
 
@@ -704,10 +715,11 @@ MainBtn.Activated:Connect(function()
         UpBtn.Visible = true
         DownBtn.Visible = true
 
-        local orb = atualizarOrbe()
-        orb.CFrame = root.CFrame * CFrame.new(0, 4, -5)
+        atualizarOrbe()
 
-        Camera.CameraSubject = orb
+        bolinha.CFrame = root.CFrame*CFrame.new(0,4,-5)
+
+        Camera.CameraSubject = bolinha
 
         OrbStatus.Text = "PILOT MODE"
 
@@ -799,7 +811,7 @@ local function atualizarPlayers()
 
         row.Size = UDim2.new(1,-5,0,31)
         row.BackgroundColor3 = Color3.fromRGB(20,20,23)
-        row.BackgroundTransparency = 0.15
+        row.BackgroundTransparency = 0.32
 
         row.BorderSizePixel = 0
         row.Parent = PlayerList
@@ -846,7 +858,7 @@ local function atualizarPlayers()
         barBG.Size = UDim2.new(1,-10,0,3)
         barBG.Position = UDim2.new(0,5,1,-6)
 
-        barBG.BackgroundColor3 = Color3.fromRGB(45,10,15)
+        barBG.BackgroundColor3 = Color3.fromRGB(8,45,58)
         barBG.BorderSizePixel = 0
 
         barBG.Parent = row
@@ -882,7 +894,7 @@ end
 -- MAIN UPDATE LOOP
 --==================================================
 
-RunService.RenderStepped:Connect(function(deltaTime)
+RunService.RenderStepped:Connect(function()
 
     if workspace.CurrentCamera then
         Camera = workspace.CurrentCamera
@@ -915,42 +927,22 @@ RunService.RenderStepped:Connect(function(deltaTime)
         -- a orbe aparece desde o início (e volta se for destruída)
         atualizarOrbe()
 
-        if bolinha and bolinha.Parent then
-            if controlandoBolinha then
-                local moveVector = Vector3.zero
+        if controlandoBolinha and bolinha
+            and bolinha.Parent and velocityMotor then
 
-                if PlayerControls then
-                    local ok, result = pcall(function()
-                        return PlayerControls:GetMoveVector()
-                    end)
-                    if ok and typeof(result) == "Vector3" then
-                        moveVector = result
-                    end
-                end
+            velocityMotor.VectorVelocity =
+                (hum.MoveDirection*velocidadeVoo) +
+                (Vector3.new(0,direcaoVertical,0)*velocidadeVoo)
 
-                -- Convert joystick direction to world space using the camera.
-                local cam = workspace.CurrentCamera
-                local movimento = Vector3.zero
-                if cam then
-                    local right = Vector3.new(cam.CFrame.RightVector.X, 0, cam.CFrame.RightVector.Z)
-                    local forward = Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z)
-                    if right.Magnitude > 0 then right = right.Unit end
-                    if forward.Magnitude > 0 then forward = forward.Unit end
-                    movimento = right * moveVector.X - forward * moveVector.Z
-                end
+        elseif bolinha and bolinha.Parent and velocityMotor then
 
-                if movimento.Magnitude > 1 then
-                    movimento = movimento.Unit
-                end
+            local posAlvo =
+                (root.CFrame*CFrame.new(2.5,2,2.5)).Position
 
-                local vertical = Vector3.new(0, direcaoVertical, 0)
-                bolinha.Position = bolinha.Position
-                    + (movimento + vertical) * velocidadeVoo * deltaTime
-            else
-                local posAlvo = (root.CFrame * CFrame.new(2.5, 2, 2.5)).Position
-                local alpha = math.clamp(deltaTime * 5, 0, 1)
-                bolinha.Position = bolinha.Position:Lerp(posAlvo, alpha)
-            end
+            local direcao = (posAlvo-bolinha.Position)*5
+
+            velocityMotor.VectorVelocity = direcao
+
         end
     end
 
@@ -970,10 +962,6 @@ RunService.RenderStepped:Connect(function(deltaTime)
             cicloCores[proximo],
             progresso%1
         )
-        local glow = bolinha:FindFirstChild("OrbGlow")
-        if glow then
-            glow.Color = bolinha.Color
-        end
 
     end
 
@@ -1095,5 +1083,4 @@ print("SUPERIOR OS V6.2")
 print("COLOR SYSTEM: RED / WHITE / BLACK")
 print("OBSERVATION SYSTEM: ACTIVE")
 print("SPECTATOR ORB: READY")
-print("ORB INPUT:", PlayerControls and "PLAYER CONTROLS READY" or "FALLBACK INPUT")
 print("--------------------------------")
