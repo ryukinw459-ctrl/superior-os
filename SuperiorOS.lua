@@ -24,6 +24,7 @@ local LocalPlayer = Players.LocalPlayer
 
 local controlandoBolinha = false
 local bolinha = nil
+local velocityMotor = nil
 
 local velocidadeVoo = 45
 local direcaoVertical = 0
@@ -633,43 +634,54 @@ segurar(DownBtn, -1)
 --==================================================
 
 local function atualizarOrbe()
+
     if bolinha and bolinha.Parent then
-        return bolinha
+        return
     end
 
-    -- Orb ancorada: movimento controlado pelo RenderStepped,
-    -- sem depender da simulação de física/rede do jogo.
     bolinha = Instance.new("Part")
+
     bolinha.Name = "SpectatorOrb"
     bolinha.Shape = Enum.PartType.Ball
-    bolinha.Size = Vector3.new(1.3, 1.3, 1.3)
+
+    bolinha.Size = Vector3.new(1.3,1.3,1.3)
+
     bolinha.Material = Enum.Material.Neon
     bolinha.Color = RED
-    bolinha.Transparency = 0
-    bolinha.CastShadow = false
+
     bolinha.CanCollide = false
-    bolinha.CanTouch = false
-    bolinha.CanQuery = false
-    bolinha.Anchored = true
+    bolinha.Anchored = false
 
     local char = LocalPlayer.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
+
+    local root = char and
+        char:FindFirstChild("HumanoidRootPart")
+
     if root then
-        bolinha.CFrame = root.CFrame * CFrame.new(2.5, 2, 2.5)
-    else
-        bolinha.CFrame = Camera.CFrame * CFrame.new(0, 0, -5)
+        bolinha.CFrame = root.CFrame*CFrame.new(2.5,2,2.5)
     end
 
     bolinha.Parent = workspace
 
-    local light = Instance.new("PointLight")
-    light.Name = "OrbGlow"
-    light.Color = RED
-    light.Brightness = 1.5
-    light.Range = 9
-    light.Parent = bolinha
+    local att = Instance.new("Attachment")
+    att.Parent = bolinha
 
-    return bolinha
+    velocityMotor = Instance.new("LinearVelocity")
+
+    velocityMotor.Attachment0 = att
+    velocityMotor.MaxForce = 100000
+
+    velocityMotor.Parent = bolinha
+
+    local antiGrav = Instance.new("BodyForce")
+
+    antiGrav.Force = Vector3.new(
+        0,
+        bolinha:GetMass()*workspace.Gravity,
+        0
+    )
+
+    antiGrav.Parent = bolinha
 end
 
 --==================================================
@@ -702,10 +714,11 @@ MainBtn.Activated:Connect(function()
         UpBtn.Visible = true
         DownBtn.Visible = true
 
-        local orb = atualizarOrbe()
-        orb.CFrame = root.CFrame * CFrame.new(0, 4, -5)
+        atualizarOrbe()
 
-        Camera.CameraSubject = orb
+        bolinha.CFrame = root.CFrame*CFrame.new(0,4,-5)
+
+        Camera.CameraSubject = bolinha
 
         OrbStatus.Text = "PILOT MODE"
 
@@ -880,7 +893,7 @@ end
 -- MAIN UPDATE LOOP
 --==================================================
 
-RunService.RenderStepped:Connect(function(deltaTime)
+RunService.RenderStepped:Connect(function()
 
     if workspace.CurrentCamera then
         Camera = workspace.CurrentCamera
@@ -913,16 +926,22 @@ RunService.RenderStepped:Connect(function(deltaTime)
         -- a orbe aparece desde o início (e volta se for destruída)
         atualizarOrbe()
 
-        if bolinha and bolinha.Parent then
-            if controlandoBolinha then
-                local movimento = hum.MoveDirection * velocidadeVoo
-                local vertical = Vector3.new(0, direcaoVertical * velocidadeVoo, 0)
-                bolinha.Position = bolinha.Position + (movimento + vertical) * deltaTime
-            else
-                local posAlvo = (root.CFrame * CFrame.new(2.5, 2, 2.5)).Position
-                local alpha = math.clamp(deltaTime * 5, 0, 1)
-                bolinha.Position = bolinha.Position:Lerp(posAlvo, alpha)
-            end
+        if controlandoBolinha and bolinha
+            and bolinha.Parent and velocityMotor then
+
+            velocityMotor.VectorVelocity =
+                (hum.MoveDirection*velocidadeVoo) +
+                (Vector3.new(0,direcaoVertical,0)*velocidadeVoo)
+
+        elseif bolinha and bolinha.Parent and velocityMotor then
+
+            local posAlvo =
+                (root.CFrame*CFrame.new(2.5,2,2.5)).Position
+
+            local direcao = (posAlvo-bolinha.Position)*5
+
+            velocityMotor.VectorVelocity = direcao
+
         end
     end
 
@@ -942,10 +961,6 @@ RunService.RenderStepped:Connect(function(deltaTime)
             cicloCores[proximo],
             progresso%1
         )
-        local glow = bolinha:FindFirstChild("OrbGlow")
-        if glow then
-            glow.Color = bolinha.Color
-        end
 
     end
 
