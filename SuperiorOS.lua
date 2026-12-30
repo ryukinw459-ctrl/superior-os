@@ -192,6 +192,64 @@ mainBtn.Font = Enum.Font.GothamBold
 mainBtn.Parent = gui
 corner(mainBtn, 1); stroke(mainBtn, RED, 2, 0.05)
 
+-- Permite arrastar os três controlos do orbe com rato ou toque.
+local UserInputService = game:GetService("UserInputService")
+local function tornarMovel(button)
+    local dragging = false
+    local dragInput = nil
+    local dragStart = nil
+    local startPosition = nil
+    local moved = false
+
+    button.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            moved = false
+            dragStart = input.Position
+            startPosition = button.Position
+
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                    if moved then
+                        button:SetAttribute("WasDragged", true)
+                        task.delay(0.25, function()
+                            if button and button.Parent then
+                                button:SetAttribute("WasDragged", false)
+                            end
+                        end)
+                    end
+                end
+            end)
+        end
+    end)
+
+    button.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input == dragInput or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            if math.abs(delta.X) > 5 or math.abs(delta.Y) > 5 then
+                moved = true
+            end
+            if moved then
+                button.Position = UDim2.new(
+                    startPosition.X.Scale, startPosition.X.Offset + delta.X,
+                    startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
+                )
+            end
+        end
+    end)
+end
+
+tornarMovel(mainBtn)
+
 local function makeControl(name, text, pos)
     local b = Instance.new("TextButton")
     b.Name = name
@@ -205,6 +263,7 @@ local function makeControl(name, text, pos)
     b.Font = Enum.Font.GothamBold
     b.Parent = gui
     corner(b, 1); stroke(b, WHITE, 1.4, 0.15)
+    tornarMovel(b)
     return b
 end
 
@@ -292,6 +351,7 @@ local function createOrb()
 end
 
 mainBtn.MouseButton1Click:Connect(function()
+    if mainBtn:GetAttribute("WasDragged") then return end
     local char = LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not root then return end
