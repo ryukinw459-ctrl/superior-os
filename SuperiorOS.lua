@@ -38,7 +38,7 @@ gui.IgnoreGuiInset = true
 gui.DisplayOrder = 25
 gui.Parent = PlayerGui
 
--- RED IRON-MAN STYLE SCREEN VIGNETTE: soft red glow around all four edges.
+-- RED EDGE VIGNETTE: narrow edge-only glow; the center stays fully clear.
 local function addVignetteEdge(name, size, position, rotation)
     local edge = Instance.new("Frame")
     edge.Name = name
@@ -54,19 +54,21 @@ local function addVignetteEdge(name, size, position, rotation)
     local gradient = Instance.new("UIGradient")
     gradient.Rotation = rotation
     gradient.Color = ColorSequence.new(RED, RED)
+    -- Fully transparent toward the inside, subtle red only at the screen edge.
     gradient.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.18),
-        NumberSequenceKeypoint.new(0.35, 0.48),
+        NumberSequenceKeypoint.new(0, 0.22),
+        NumberSequenceKeypoint.new(0.35, 0.62),
         NumberSequenceKeypoint.new(1, 1)
     })
     gradient.Parent = edge
     return edge
 end
 
-addVignetteEdge("VignetteTop", UDim2.new(1, 0, 0, 105), UDim2.new(0, 0, 0, 0), 90)
-addVignetteEdge("VignetteBottom", UDim2.new(1, 0, 0, 105), UDim2.new(0, 0, 1, -105), 270)
-addVignetteEdge("VignetteLeft", UDim2.new(0, 105, 1, 0), UDim2.new(0, 0, 0, 0), 0)
-addVignetteEdge("VignetteRight", UDim2.new(0, 105, 1, 0), UDim2.new(1, -105, 0, 0), 180)
+local EDGE = 58
+addVignetteEdge("VignetteTop", UDim2.new(1, 0, 0, EDGE), UDim2.new(0, 0, 0, 0), 90)
+addVignetteEdge("VignetteBottom", UDim2.new(1, 0, 0, EDGE), UDim2.new(0, 0, 1, -EDGE), 270)
+addVignetteEdge("VignetteLeft", UDim2.new(0, EDGE, 1, 0), UDim2.new(0, 0, 0, 0), 0)
+addVignetteEdge("VignetteRight", UDim2.new(0, EDGE, 1, 0), UDim2.new(1, -EDGE, 0, 0), 180)
 
 local function corner(obj, scale)
     local c = Instance.new("UICorner")
