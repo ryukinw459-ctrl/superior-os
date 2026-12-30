@@ -38,8 +38,8 @@ gui.IgnoreGuiInset = true
 gui.DisplayOrder = 25
 gui.Parent = PlayerGui
 
--- RED EDGE VIGNETTE: narrow edge-only glow; the center stays fully clear.
-local function addVignetteEdge(name, size, position, rotation)
+-- CONTINUOUS RED SIDE VIGNETTE: wider side fades cover the areas marked by the user.
+local function addVignetteEdge(name, size, position, rotation, transparency)
     local edge = Instance.new("Frame")
     edge.Name = name
     edge.Size = size
@@ -54,21 +54,24 @@ local function addVignetteEdge(name, size, position, rotation)
     local gradient = Instance.new("UIGradient")
     gradient.Rotation = rotation
     gradient.Color = ColorSequence.new(RED, RED)
-    -- Fully transparent toward the inside, subtle red only at the screen edge.
     gradient.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.22),
-        NumberSequenceKeypoint.new(0.35, 0.62),
+        NumberSequenceKeypoint.new(0, transparency),
+        NumberSequenceKeypoint.new(0.42, math.min(transparency + 0.30, 0.92)),
         NumberSequenceKeypoint.new(1, 1)
     })
     gradient.Parent = edge
     return edge
 end
 
-local EDGE = 58
-addVignetteEdge("VignetteTop", UDim2.new(1, 0, 0, EDGE), UDim2.new(0, 0, 0, 0), 90)
-addVignetteEdge("VignetteBottom", UDim2.new(1, 0, 0, EDGE), UDim2.new(0, 0, 1, -EDGE), 270)
-addVignetteEdge("VignetteLeft", UDim2.new(0, EDGE, 1, 0), UDim2.new(0, 0, 0, 0), 0)
-addVignetteEdge("VignetteRight", UDim2.new(0, EDGE, 1, 0), UDim2.new(1, -EDGE, 0, 0), 180)
+-- Wider left/right fades reach around the side panels instead of leaving thin strips.
+local SIDE_WIDTH = 230
+local TOP_HEIGHT = 90
+addVignetteEdge("VignetteLeft", UDim2.new(0, SIDE_WIDTH, 1, 0), UDim2.new(0, 0, 0, 0), 0, 0.18)
+addVignetteEdge("VignetteRight", UDim2.new(0, SIDE_WIDTH, 1, 0), UDim2.new(1, -SIDE_WIDTH, 0, 0), 180, 0.18)
+
+-- Top and bottom fades overlap the side fades so the corners remain continuous.
+addVignetteEdge("VignetteTop", UDim2.new(1, 0, 0, TOP_HEIGHT), UDim2.new(0, 0, 0, 0), 90, 0.25)
+addVignetteEdge("VignetteBottom", UDim2.new(1, 0, 0, TOP_HEIGHT), UDim2.new(0, 0, 1, -TOP_HEIGHT), 270, 0.25)
 
 local function corner(obj, scale)
     local c = Instance.new("UICorner")
