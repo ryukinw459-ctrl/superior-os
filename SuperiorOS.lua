@@ -1,229 +1,289 @@
--- [[ SUPERIOR ORB V8 - HOLOGRAM + VISIBLE PLAYER SCANNER ]]
--- Local visual HUD. Player markers are shown only when the character is on-screen
--- and has a clear line of sight (no wall-through highlighting).
+-- [[ SUPERIOR ORB V10 - SUPERIOR SPIDER HUD / RED WHITE BLACK ]]
+-- Visual local HUD + player visibility markers + companion/pilot orb.
+-- Markers only appear for players on-screen with clear line of sight.
 
 if not game:IsLoaded() then game.Loaded:Wait() end
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
-local Camera = workspace.CurrentCamera
 local controlandoBolinha = false
-local bolinha = nil
-local velocityMotor = nil
+local bolinha, velocityMotor
 local velocidadeVoo = 45
 local direcaoVertical = 0
 
+local RED = Color3.fromRGB(235, 35, 55)
+local RED_DARK = Color3.fromRGB(105, 15, 25)
+local WHITE = Color3.fromRGB(238, 242, 245)
+local MUTED = Color3.fromRGB(145, 150, 158)
+local BLACK = Color3.fromRGB(5, 6, 9)
+local PANEL = Color3.fromRGB(9, 10, 14)
+
 local cicloCores = {
-    Color3.fromRGB(235, 255, 255),
-    Color3.fromRGB(0, 220, 255),
-    Color3.fromRGB(55, 125, 255),
+    Color3.fromRGB(245, 245, 245),
+    Color3.fromRGB(235, 35, 55),
+    Color3.fromRGB(65, 65, 72)
 }
 
--- Remove a versão anterior, caso exista.
-local antigo = PlayerGui:FindFirstChild("OrbeControlHub")
-if antigo then antigo:Destroy() end
+local old = PlayerGui:FindFirstChild("OrbeControlHub")
+if old then old:Destroy() end
 
-local cyan = Color3.fromRGB(0, 220, 255)
-local white = Color3.fromRGB(235, 250, 255)
-local dark = Color3.fromRGB(5, 15, 25)
+local gui = Instance.new("ScreenGui")
+gui.Name = "OrbeControlHub"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 25
+gui.Parent = PlayerGui
 
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "OrbeControlHub"
-ScreenGui.ResetOnSpawn = false
-ScreenGui.IgnoreGuiInset = true
-ScreenGui.DisplayOrder = 20
-ScreenGui.Parent = PlayerGui
-
-local function arredondar(obj, raio)
+local function corner(obj, scale)
     local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(raio or 1, 0)
+    c.CornerRadius = UDim.new(scale or 0.04, 0)
     c.Parent = obj
     return c
 end
 
-local function contorno(obj, cor, espessura, transparencia)
+local function stroke(obj, color, thickness, transparency)
     local s = Instance.new("UIStroke")
-    s.Color = cor
-    s.Thickness = espessura or 1.5
-    s.Transparency = transparencia or 0
+    s.Color = color
+    s.Thickness = thickness or 1
+    s.Transparency = transparency or 0
     s.Parent = obj
     return s
 end
 
-local function criarBotao(nome, texto, tamanho, posicao, cor, textoSize)
-    local btn = Instance.new("TextButton")
-    btn.Name = nome
-    btn.Size = tamanho
-    btn.Position = posicao
-    btn.BackgroundColor3 = dark
-    btn.BackgroundTransparency = 0.24
-    btn.Text = texto
-    btn.TextColor3 = cor
-    btn.TextSize = textoSize or 14
-    btn.Font = Enum.Font.GothamBold
-    btn.TextWrapped = true
-    btn.Active = true
-    btn.AutoButtonColor = true
-    btn.Parent = ScreenGui
-    arredondar(btn, 1)
-    contorno(btn, cor, 1.8, 0.08)
-    return btn
+local function frame(parent, name, size, pos, color, transparency)
+    local f = Instance.new("Frame")
+    f.Name = name
+    f.Size = size
+    f.Position = pos
+    f.BackgroundColor3 = color or BLACK
+    f.BackgroundTransparency = transparency == nil and 0.22 or transparency
+    f.BorderSizePixel = 0
+    f.Parent = parent
+    return f
 end
 
--- Botão principal e controlos verticais.
-local MainBtn = criarBotao(
-    "MainBtn", "ORBE\nPILOTAR",
-    UDim2.new(0, 88, 0, 88),
-    UDim2.new(0.5, -44, 0.13, 0),
-    cyan, 13
-)
+local function label(parent, name, text, size, pos, textSize, color, font)
+    local t = Instance.new("TextLabel")
+    t.Name = name
+    t.BackgroundTransparency = 1
+    t.Size = size
+    t.Position = pos
+    t.Text = text
+    t.TextColor3 = color or WHITE
+    t.TextSize = textSize or 13
+    t.Font = font or Enum.Font.GothamMedium
+    t.TextXAlignment = Enum.TextXAlignment.Left
+    t.TextYAlignment = Enum.TextYAlignment.Center
+    t.Parent = parent
+    return t
+end
 
-local UpBtn = criarBotao(
-    "UpBtn", "▲",
-    UDim2.new(0, 54, 0, 54),
-    UDim2.new(1, -70, 0.52, -60),
-    white, 20
-)
-UpBtn.Visible = false
+local function line(parent, name, size, pos, color, rotation, transparency)
+    local f = frame(parent, name, size, pos, color or WHITE, transparency or 0)
+    f.Rotation = rotation or 0
+    return f
+end
 
-local DownBtn = criarBotao(
-    "DownBtn", "▼",
-    UDim2.new(0, 54, 0, 54),
-    UDim2.new(1, -70, 0.52, 8),
-    white, 20
-)
-DownBtn.Visible = false
+-- LEFT: system + live player list.
+local left = frame(gui, "SystemPanel", UDim2.fromOffset(260, 260), UDim2.new(0, 18, 0.5, -130), PANEL, 0.18)
+corner(left, 0.025)
+stroke(left, RED, 1.4, 0.12)
+label(left, "Brand", "SUPERIOR // ORB", UDim2.new(1, -24, 0, 32), UDim2.fromOffset(12, 8), 20, RED, Enum.Font.GothamBold)
+label(left, "SystemState", "SYSTEM ACTIVE  /  LOCAL SCAN", UDim2.new(1, -24, 0, 20), UDim2.fromOffset(13, 42), 10, WHITE)
+line(left, "Divider", UDim2.new(1, -24, 0, 1), UDim2.fromOffset(12, 68), RED, 0, 0.25)
+label(left, "ScanTitle", "PLAYER TRACKER", UDim2.new(1, -24, 0, 22), UDim2.fromOffset(13, 76), 12, WHITE, Enum.Font.GothamBold)
+local playerCount = label(left, "PlayerCount", "PLAYERS: 0", UDim2.new(1, -24, 0, 18), UDim2.fromOffset(13, 98), 10, MUTED)
 
-UpBtn.MouseButton1Down:Connect(function()
-    direcaoVertical = 1
-end)
-UpBtn.MouseButton1Up:Connect(function()
-    if direcaoVertical == 1 then direcaoVertical = 0 end
-end)
-UpBtn.MouseLeave:Connect(function()
-    if direcaoVertical == 1 then direcaoVertical = 0 end
-end)
+local list = Instance.new("ScrollingFrame")
+list.Name = "PlayerList"
+list.Size = UDim2.new(1, -20, 1, -130)
+list.Position = UDim2.fromOffset(10, 122)
+list.BackgroundTransparency = 1
+list.BorderSizePixel = 0
+list.ScrollBarThickness = 2
+list.ScrollBarImageColor3 = RED
+list.CanvasSize = UDim2.new()
+list.Parent = left
+local listLayout = Instance.new("UIListLayout")
+listLayout.Padding = UDim.new(0, 5)
+listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+listLayout.Parent = list
 
-DownBtn.MouseButton1Down:Connect(function()
-    direcaoVertical = -1
-end)
-DownBtn.MouseButton1Up:Connect(function()
-    if direcaoVertical == -1 then direcaoVertical = 0 end
-end)
-DownBtn.MouseLeave:Connect(function()
-    if direcaoVertical == -1 then direcaoVertical = 0 end
-end)
+local rows = {}
+local function makeRow(player)
+    if rows[player] then return end
+    local row = frame(list, "P_" .. player.UserId, UDim2.new(1, -4, 0, 34), UDim2.new(), BLACK, 0.12)
+    corner(row, 0.08)
+    local edge = frame(row, "Edge", UDim2.new(0, 3, 1, -8), UDim2.fromOffset(4, 4), RED, 0)
+    corner(edge, 1)
+    local nm = label(row, "Name", player.DisplayName, UDim2.new(0.58, -8, 1, 0), UDim2.fromOffset(13, 0), 11, WHITE, Enum.Font.GothamBold)
+    local dist = label(row, "Distance", "--", UDim2.new(0.38, -5, 1, 0), UDim2.new(0.62, 0, 0, 0), 10, RED)
+    rows[player] = {Frame = row, Name = nm, Distance = dist}
+end
 
--- Scanner: um marcador simples por jogador, apenas com linha de visão.
-local marcadores = {}
+local function removeRow(player)
+    if rows[player] then rows[player].Frame:Destroy() end
+    rows[player] = nil
+end
 
-local function criarMarcador(player)
-    local holder = Instance.new("Frame")
-    holder.Name = "Player_" .. player.UserId
-    holder.Size = UDim2.fromOffset(130, 76)
-    holder.BackgroundTransparency = 1
+-- RIGHT: compact radar + telemetry.
+local right = frame(gui, "RadarPanel", UDim2.fromOffset(190, 210), UDim2.new(1, -208, 0.5, -105), PANEL, 0.2)
+corner(right, 0.025)
+stroke(right, RED, 1.3, 0.12)
+label(right, "RadarTitle", "PROXIMITY RADAR", UDim2.new(1, -18, 0, 22), UDim2.fromOffset(10, 7), 11, WHITE, Enum.Font.GothamBold)
+local radar = frame(right, "Radar", UDim2.fromOffset(142, 142), UDim2.new(0.5, -71, 0, 34), BLACK, 0.45)
+corner(radar, 1)
+stroke(radar, RED, 1.2, 0.12)
+local radarRing2 = frame(radar, "Ring2", UDim2.new(0.66, 0, 0.66, 0), UDim2.new(0.17, 0, 0.17, 0), BLACK, 1)
+corner(radarRing2, 1); stroke(radarRing2, WHITE, 1, 0.65)
+local radarRing3 = frame(radar, "Ring3", UDim2.new(0.33, 0, 0.33, 0), UDim2.new(0.335, 0, 0.335, 0), BLACK, 1)
+corner(radarRing3, 1); stroke(radarRing3, WHITE, 1, 0.65)
+line(radar, "RadarH", UDim2.new(1, -8, 0, 1), UDim2.new(0, 4, 0.5, 0), WHITE, 0, 0.72)
+line(radar, "RadarV", UDim2.new(0, 1, 1, -8), UDim2.new(0.5, 0, 0, 4), WHITE, 0, 0.72)
+local radarCenter = frame(radar, "Center", UDim2.fromOffset(5, 5), UDim2.new(0.5, -2.5, 0.5, -2.5), WHITE, 0)
+corner(radarCenter, 1)
+local radarDots = {}
+label(right, "RadarFoot", "RED DOTS  /  PLAYERS", UDim2.new(1, -18, 0, 18), UDim2.fromOffset(10, 181), 9, MUTED)
+
+-- CENTRAL: circular targeting HUD inspired by the supplied reference.
+local center = frame(gui, "CentralHUD", UDim2.fromOffset(330, 330), UDim2.new(0.5, -165, 0.5, -165), BLACK, 1)
+local outer = frame(center, "OuterRing", UDim2.fromOffset(286, 286), UDim2.new(0.5, -143, 0.5, -143), BLACK, 1)
+corner(outer, 1); stroke(outer, WHITE, 1.1, 0.48)
+local mid = frame(center, "MainRing", UDim2.fromOffset(236, 236), UDim2.new(0.5, -118, 0.5, -118), BLACK, 1)
+corner(mid, 1); stroke(mid, RED, 2, 0.08)
+local inner = frame(center, "InnerRing", UDim2.fromOffset(128, 128), UDim2.new(0.5, -64, 0.5, -64), BLACK, 1)
+corner(inner, 1); stroke(inner, WHITE, 1.1, 0.28)
+local core = frame(center, "Core", UDim2.fromOffset(8, 8), UDim2.new(0.5, -4, 0.5, -4), RED, 0)
+corner(core, 1)
+-- Four targeting brackets and cardinal guide lines.
+line(center, "TopGuide", UDim2.fromOffset(1, 28), UDim2.new(0.5, 0, 0, 0), RED, 0, 0.1)
+line(center, "BottomGuide", UDim2.fromOffset(1, 28), UDim2.new(0.5, 0, 1, -28), RED, 0, 0.1)
+line(center, "LeftGuide", UDim2.fromOffset(28, 1), UDim2.new(0, 0, 0.5, 0), RED, 0, 0.1)
+line(center, "RightGuide", UDim2.fromOffset(28, 1), UDim2.new(1, -28, 0.5, 0), RED, 0, 0.1)
+
+for i = 0, 47 do
+    local angle = math.rad(i * 7.5)
+    local r1, r2 = 125, (i % 4 == 0) and 137 or 131
+    local x1, y1 = 165 + math.cos(angle) * r1, 165 + math.sin(angle) * r1
+    local x2, y2 = 165 + math.cos(angle) * r2, 165 + math.sin(angle) * r2
+    local dx, dy = x2 - x1, y2 - y1
+    local tick = line(center, "Tick_" .. i, UDim2.fromOffset(math.max(1, math.sqrt(dx*dx + dy*dy)), (i % 4 == 0) and 2 or 1), UDim2.fromOffset((x1+x2)/2, (y1+y2)/2), (i % 4 == 0) and RED or WHITE, math.deg(angle), (i % 4 == 0) and 0.05 or 0.45)
+    tick.AnchorPoint = Vector2.new(0.5, 0.5)
+end
+
+label(center, "TopReadout", "SPECTRUM  //  ACTIVE", UDim2.fromOffset(160, 18), UDim2.new(0.5, -80, 0, 34), 9, WHITE, Enum.Font.GothamBold)
+label(center, "BottomReadout", "ORBE LINK  •  LOCAL", UDim2.fromOffset(160, 18), UDim2.new(0.5, -80, 1, -50), 9, MUTED, Enum.Font.GothamMedium)
+
+-- Main pilot control and vertical controls, placed low/right to avoid the center.
+local mainBtn = Instance.new("TextButton")
+mainBtn.Name = "MainBtn"
+mainBtn.Size = UDim2.fromOffset(76, 76)
+mainBtn.Position = UDim2.new(1, -105, 1, -190)
+mainBtn.BackgroundColor3 = BLACK
+mainBtn.BackgroundTransparency = 0.12
+mainBtn.Text = "ORBE\nPILOTAR"
+mainBtn.TextColor3 = RED
+mainBtn.TextSize = 12
+mainBtn.Font = Enum.Font.GothamBold
+mainBtn.Parent = gui
+corner(mainBtn, 1); stroke(mainBtn, RED, 2, 0.05)
+
+local function makeControl(name, text, pos)
+    local b = Instance.new("TextButton")
+    b.Name = name
+    b.Size = UDim2.fromOffset(48, 48)
+    b.Position = pos
+    b.BackgroundColor3 = BLACK
+    b.BackgroundTransparency = 0.15
+    b.Text = text
+    b.TextColor3 = WHITE
+    b.TextSize = 18
+    b.Font = Enum.Font.GothamBold
+    b.Parent = gui
+    corner(b, 1); stroke(b, WHITE, 1.4, 0.15)
+    return b
+end
+
+local upBtn = makeControl("UpBtn", "▲", UDim2.new(1, -160, 1, -180))
+local downBtn = makeControl("DownBtn", "▼", UDim2.new(1, -160, 1, -122))
+upBtn.Visible, downBtn.Visible = false, false
+
+local function setVertical(value)
+    direcaoVertical = value
+end
+upBtn.MouseButton1Down:Connect(function() setVertical(1) end)
+upBtn.MouseButton1Up:Connect(function() if direcaoVertical == 1 then setVertical(0) end end)
+upBtn.MouseLeave:Connect(function() if direcaoVertical == 1 then setVertical(0) end end)
+downBtn.MouseButton1Down:Connect(function() setVertical(-1) end)
+downBtn.MouseButton1Up:Connect(function() if direcaoVertical == -1 then setVertical(0) end end)
+downBtn.MouseLeave:Connect(function() if direcaoVertical == -1 then setVertical(0) end end)
+
+-- Screen-space player identification rings.
+local markers = {}
+local function makeMarker(player)
+    if markers[player] then return end
+    local holder = frame(gui, "Marker_" .. player.UserId, UDim2.fromOffset(116, 62), UDim2.fromOffset(0, 0), BLACK, 1)
     holder.Visible = false
-    holder.Parent = ScreenGui
-
-    local circle = Instance.new("Frame")
-    circle.Name = "Circle"
-    circle.Size = UDim2.fromOffset(38, 38)
-    circle.Position = UDim2.new(0.5, -19, 0, 18)
-    circle.BackgroundTransparency = 1
-    circle.Parent = holder
-    arredondar(circle, 1)
-    contorno(circle, cyan, 1.7, 0.05)
-
-    local inner = Instance.new("Frame")
-    inner.Size = UDim2.fromOffset(5, 5)
-    inner.Position = UDim2.new(0.5, -2.5, 0.5, -2.5)
-    inner.BackgroundColor3 = white
-    inner.BackgroundTransparency = 0.1
-    inner.Parent = circle
-    arredondar(inner, 1)
-
-    local name = Instance.new("TextLabel")
-    name.Name = "PlayerName"
-    name.Size = UDim2.new(1, 0, 0, 18)
-    name.Position = UDim2.new(0, 0, 0, 0)
-    name.BackgroundTransparency = 1
-    name.TextColor3 = white
-    name.TextStrokeTransparency = 0.55
-    name.TextSize = 12
-    name.Font = Enum.Font.GothamBold
-    name.Text = player.DisplayName
-    name.Parent = holder
-
-    local distance = Instance.new("TextLabel")
-    distance.Name = "Distance"
-    distance.Size = UDim2.new(1, 0, 0, 16)
-    distance.Position = UDim2.new(0, 0, 0, 57)
-    distance.BackgroundTransparency = 1
-    distance.TextColor3 = cyan
-    distance.TextStrokeTransparency = 0.6
-    distance.TextSize = 11
-    distance.Font = Enum.Font.GothamMedium
-    distance.Parent = holder
-
-    marcadores[player] = holder
+    local ring = frame(holder, "Ring", UDim2.fromOffset(34, 34), UDim2.new(0.5, -17, 0, 16), BLACK, 1)
+    corner(ring, 1); stroke(ring, RED, 1.5, 0.05)
+    local centerDot = frame(ring, "Dot", UDim2.fromOffset(4, 4), UDim2.new(0.5, -2, 0.5, -2), WHITE, 0)
+    corner(centerDot, 1)
+    local nm = label(holder, "Name", player.DisplayName, UDim2.new(1, 0, 0, 16), UDim2.new(), 11, WHITE, Enum.Font.GothamBold)
+    nm.TextXAlignment = Enum.TextXAlignment.Center
+    local ds = label(holder, "Distance", "-- studs", UDim2.new(1, 0, 0, 13), UDim2.new(0, 0, 1, -13), 9, RED)
+    ds.TextXAlignment = Enum.TextXAlignment.Center
+    markers[player] = {Frame = holder, Name = nm, Distance = ds}
 end
 
-local function removerMarcador(player)
-    local marker = marcadores[player]
-    if marker then marker:Destroy() end
-    marcadores[player] = nil
+local function removeMarker(player)
+    if markers[player] then markers[player].Frame:Destroy() end
+    markers[player] = nil
+    removeRow(player)
+    if radarDots[player] then radarDots[player]:Destroy() end
+    radarDots[player] = nil
 end
 
-for _, player in ipairs(Players:GetPlayers()) do
-    if player ~= LocalPlayer then criarMarcador(player) end
+for _, p in ipairs(Players:GetPlayers()) do
+    if p ~= LocalPlayer then makeMarker(p); makeRow(p) end
 end
-
-Players.PlayerAdded:Connect(function(player)
-    if player ~= LocalPlayer then criarMarcador(player) end
+Players.PlayerAdded:Connect(function(p)
+    if p ~= LocalPlayer then makeMarker(p); makeRow(p) end
 end)
-
-Players.PlayerRemoving:Connect(removerMarcador)
+Players.PlayerRemoving:Connect(removeMarker)
 
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
 rayParams.IgnoreWater = true
 
-local function temLinhaDeVisao(targetCharacter, targetRoot)
+local function clearSight(targetCharacter, targetRoot)
     local camera = workspace.CurrentCamera
-    local character = LocalPlayer.Character
-    rayParams.FilterDescendantsInstances = {character, targetCharacter}
-    local origem = camera.CFrame.Position
-    local direcao = targetRoot.Position - origem
-    local resultado = workspace:Raycast(origem, direcao, rayParams)
-    -- Como o personagem alvo foi excluído, qualquer resultado é um obstáculo.
-    return resultado == nil
+    rayParams.FilterDescendantsInstances = {LocalPlayer.Character, targetCharacter}
+    local direction = targetRoot.Position - camera.CFrame.Position
+    return workspace:Raycast(camera.CFrame.Position, direction, rayParams) == nil
 end
 
--- Cria o orbe com o mesmo sistema de movimento da V5.
-local function atualizarOrbe()
+local function createOrb()
     if bolinha and bolinha.Parent then return end
-
     bolinha = Instance.new("Part")
     bolinha.Name = "SuperiorOrb"
     bolinha.Shape = Enum.PartType.Ball
     bolinha.Size = Vector3.new(1.3, 1.3, 1.3)
     bolinha.Material = Enum.Material.Neon
-    bolinha.Color = cyan
+    bolinha.Color = RED
     bolinha.CanCollide = false
     bolinha.Anchored = false
     bolinha.Parent = workspace
 
     local att = Instance.new("Attachment")
     att.Parent = bolinha
-
     velocityMotor = Instance.new("LinearVelocity")
     velocityMotor.Attachment0 = att
     velocityMotor.MaxForce = 100000
     velocityMotor.RelativeTo = Enum.ActuatorRelativeTo.World
-    velocityMotor.VectorVelocity = Vector3.zero
     velocityMotor.Parent = bolinha
 
     local antiGrav = Instance.new("BodyForce")
@@ -231,91 +291,104 @@ local function atualizarOrbe()
     antiGrav.Parent = bolinha
 end
 
-MainBtn.MouseButton1Click:Connect(function()
+mainBtn.MouseButton1Click:Connect(function()
     local char = LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not root then return end
 
     controlandoBolinha = not controlandoBolinha
-
     if controlandoBolinha then
-        atualizarOrbe()
+        createOrb()
         root.Anchored = true
         bolinha.CFrame = root.CFrame * CFrame.new(0, 4, -5)
-        MainBtn.Text = "RETURN"
-        MainBtn.TextColor3 = white
-        UpBtn.Visible = true
-        DownBtn.Visible = true
-        local camera = workspace.CurrentCamera
-        if camera then camera.CameraSubject = bolinha end
+        mainBtn.Text = "RETURN"
+        mainBtn.TextColor3 = WHITE
+        upBtn.Visible, downBtn.Visible = true, true
+        local cam = workspace.CurrentCamera
+        if cam then cam.CameraSubject = bolinha end
     else
         root.Anchored = false
-        MainBtn.Text = "ORBE\nPILOTAR"
-        MainBtn.TextColor3 = cyan
-        UpBtn.Visible = false
-        DownBtn.Visible = false
+        mainBtn.Text = "ORBE\nPILOTAR"
+        mainBtn.TextColor3 = RED
+        upBtn.Visible, downBtn.Visible = false, false
         direcaoVertical = 0
         local hum = char:FindFirstChildOfClass("Humanoid")
-        local camera = workspace.CurrentCamera
-        if camera and hum then camera.CameraSubject = hum end
+        local cam = workspace.CurrentCamera
+        if cam and hum then cam.CameraSubject = hum end
     end
 end)
 
--- Atualização do scanner, movimento e efeito de cor.
+local function updateRadar(player, targetRoot, myRoot)
+    local dot = radarDots[player]
+    if not dot then
+        dot = frame(radar, "Dot_" .. player.UserId, UDim2.fromOffset(5, 5), UDim2.fromOffset(0, 0), RED, 0)
+        corner(dot, 1)
+        radarDots[player] = dot
+    end
+    local relative = myRoot.CFrame:PointToObjectSpace(targetRoot.Position)
+    local scale = 0.45 / 100 -- radar range about 100 studs
+    local x = math.clamp(relative.X * scale, -0.43, 0.43)
+    local z = math.clamp(relative.Z * scale, -0.43, 0.43)
+    dot.Position = UDim2.new(0.5 + x, -2.5, 0.5 + z, -2.5)
+end
+
 RunService.RenderStepped:Connect(function()
     local camera = workspace.CurrentCamera
-    if not camera then return end
-    Camera = camera
-
     local char = LocalPlayer.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local myRoot = char and char:FindFirstChild("HumanoidRootPart")
+    if not camera or not myRoot then return end
 
-    for player, marker in pairs(marcadores) do
+    local count = 0
+    for player, marker in pairs(markers) do
         local targetChar = player.Character
         local targetRoot = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
-        local humanoid = targetChar and targetChar:FindFirstChildOfClass("Humanoid")
+        local hum = targetChar and targetChar:FindFirstChildOfClass("Humanoid")
+        local row = rows[player]
 
-        if targetRoot and humanoid and humanoid.Health > 0 then
-            local screenPos, onScreen = camera:WorldToViewportPoint(targetRoot.Position + Vector3.new(0, 2.8, 0))
-            local distanceStuds = root and (targetRoot.Position - root.Position).Magnitude or 0
-            local visible = onScreen and screenPos.Z > 0 and temLinhaDeVisao(targetChar, targetRoot)
-
-            marker.Visible = visible
-            if visible then
-                marker.Position = UDim2.fromOffset(screenPos.X - 65, screenPos.Y - 38)
-                marker.PlayerName.Text = player.DisplayName
-                marker.Distance.Text = string.format("%d studs", math.floor(distanceStuds + 0.5))
+        if targetRoot and hum and hum.Health > 0 then
+            count += 1
+            local dist = (targetRoot.Position - myRoot.Position).Magnitude
+            if row then
+                row.Distance.Text = string.format("%d st", math.floor(dist + 0.5))
             end
-        else
-            marker.Visible = false
-        end
-    end
 
-    if not root then return end
+            local screenPos, onScreen = camera:WorldToViewportPoint(targetRoot.Position + Vector3.new(0, 3, 0))
+            local visible = onScreen and screenPos.Z > 0 and clearSight(targetChar, targetRoot)
+            marker.Frame.Visible = visible
+            if visible then
+                marker.Frame.Position = UDim2.fromOffset(screenPos.X - 58, screenPos.Y - 31)
+                marker.Name.Text = player.DisplayName
+                marker.Distance.Text = string.format("%d studs", math.floor(dist + 0.5))
+            end
+            updateRadar(player, targetRoot, myRoot)
+        else
+            marker.Frame.Visible = false
+            if row then row.Distance.Text = "NO SIGNAL" end
+            if radarDots[player] then radarDots[player].Visible = false end
+        end
+        if radarDots[player] then radarDots[player].Visible = targetRoot ~= nil end
+    end
+    playerCount.Text = "PLAYERS: " .. tostring(count)
+    list.CanvasSize = UDim2.new(0, 0, 0, listLayout.AbsoluteContentSize.Y + 4)
 
     if controlandoBolinha and bolinha and bolinha.Parent and velocityMotor then
         local hum = char:FindFirstChildOfClass("Humanoid")
-        local moveDirection = hum and hum.MoveDirection or Vector3.zero
-        velocityMotor.VectorVelocity =
-            (moveDirection * velocidadeVoo) +
-            (Vector3.new(0, direcaoVertical, 0) * velocidadeVoo)
+        local move = hum and hum.MoveDirection or Vector3.zero
+        velocityMotor.VectorVelocity = move * velocidadeVoo + Vector3.new(0, direcaoVertical * velocidadeVoo, 0)
     else
-        if not bolinha or not bolinha.Parent then
-            atualizarOrbe()
-        end
+        if not bolinha or not bolinha.Parent then createOrb() end
         if bolinha and velocityMotor then
-            local posAlvo = (root.CFrame * CFrame.new(2.5, 2, 2.5)).Position
-            velocityMotor.VectorVelocity = (posAlvo - bolinha.Position) * 5
+            local targetPos = (myRoot.CFrame * CFrame.new(2.5, 2, 2.5)).Position
+            velocityMotor.VectorVelocity = (targetPos - bolinha.Position) * 5
         end
     end
 
     if bolinha and bolinha.Parent then
-        local tempo = os.clock()
-        local progresso = (tempo * 0.7) % #cicloCores
-        local indice = math.floor(progresso) + 1
-        local proximo = (indice % #cicloCores) + 1
-        bolinha.Color = cicloCores[indice]:Lerp(cicloCores[proximo], progresso % 1)
+        local progress = (os.clock() * 0.7) % #cicloCores
+        local i = math.floor(progress) + 1
+        local nextI = (i % #cicloCores) + 1
+        bolinha.Color = cicloCores[i]:Lerp(cicloCores[nextI], progress % 1)
     end
 end)
 
-print("[SUPERIOR ORB V8] Hologram HUD + visible player scanner loaded")
+print("[SUPERIOR ORB V10] Red/white/black HUD, scanner and orb ready")
