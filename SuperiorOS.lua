@@ -38,6 +38,36 @@ gui.IgnoreGuiInset = true
 gui.DisplayOrder = 25
 gui.Parent = PlayerGui
 
+-- RED IRON-MAN STYLE SCREEN VIGNETTE: soft red glow around all four edges.
+local function addVignetteEdge(name, size, position, rotation)
+    local edge = Instance.new("Frame")
+    edge.Name = name
+    edge.Size = size
+    edge.Position = position
+    edge.BackgroundColor3 = RED
+    edge.BackgroundTransparency = 0
+    edge.BorderSizePixel = 0
+    edge.Active = false
+    edge.ZIndex = 2
+    edge.Parent = gui
+
+    local gradient = Instance.new("UIGradient")
+    gradient.Rotation = rotation
+    gradient.Color = ColorSequence.new(RED, RED)
+    gradient.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.18),
+        NumberSequenceKeypoint.new(0.35, 0.48),
+        NumberSequenceKeypoint.new(1, 1)
+    })
+    gradient.Parent = edge
+    return edge
+end
+
+addVignetteEdge("VignetteTop", UDim2.new(1, 0, 0, 105), UDim2.new(0, 0, 0, 0), 90)
+addVignetteEdge("VignetteBottom", UDim2.new(1, 0, 0, 105), UDim2.new(0, 0, 1, -105), 270)
+addVignetteEdge("VignetteLeft", UDim2.new(0, 105, 1, 0), UDim2.new(0, 0, 0, 0), 0)
+addVignetteEdge("VignetteRight", UDim2.new(0, 105, 1, 0), UDim2.new(1, -105, 0, 0), 180)
+
 local function corner(obj, scale)
     local c = Instance.new("UICorner")
     c.CornerRadius = UDim.new(scale or 0.04, 0)
@@ -149,8 +179,121 @@ corner(radarCenter, 1)
 local radarDots = {}
 label(right, "RadarFoot", "RED DOTS  /  PLAYERS", UDim2.new(1, -18, 0, 18), UDim2.fromOffset(10, 181), 9, MUTED)
 
+-- Both side panels can be dragged by their top strip and collapsed into slim tabs.
+local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, collapsedSize)
+    local header = frame(panel, "TabHeader", UDim2.new(1, 0, 0, 27), UDim2.fromOffset(0, 0), BLACK, 0.08)
+    header.Active = true
+    local title = label(header, "TabTitle", titleText, UDim2.new(1, -42, 1, 0), UDim2.fromOffset(9, 0), 9, WHITE, Enum.Font.GothamBold)
+    title.TextTruncate = Enum.TextTruncate.AtEnd
+
+    local toggle = Instance.new("TextButton")
+    toggle.Name = "CollapseButton"
+    toggle.Size = UDim2.fromOffset(25, 23)
+    toggle.Position = UDim2.new(1, -27, 0, 2)
+    toggle.BackgroundColor3 = RED_DARK
+    toggle.BackgroundTransparency = 0.12
+    toggle.Text = "−"
+    toggle.TextColor3 = WHITE
+    toggle.TextSize = 17
+    toggle.Font = Enum.Font.GothamBold
+    toggle.Parent = header
+    corner(toggle, 0.18)
+    stroke(toggle, RED, 1, 0.15)
+
+    local expanded = true
+    local originalVisible = {}
+    for _, child in ipairs(panel:GetChildren()) do
+        if child ~= header and child:IsA("GuiObject") then
+            originalVisible[child] = child.Visible
+        end
+    end
+
+    toggle.Activated:Connect(function()
+        expanded = not expanded
+        if expanded then
+            panel.Size = expandedSize
+            title.Text = titleText
+            toggle.Text = "−"
+            for child, wasVisible in pairs(originalVisible) do
+                if child and child.Parent == panel then child.Visible = wasVisible end
+            end
+        else
+            for child in pairs(originalVisible) do
+                if child and child.Parent == panel then child.Visible = false end
+            end
+            panel.Size = collapsedSize
+            title.Text = titleText
+            toggle.Text = "+"
+        end
+    end)
+
+    local dragging = false
+    local dragInput
+    local dragStart
+    local startPosition
+
+    header.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPosition = panel.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+
+    header.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input == dragInput or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            panel.Position = UDim2.new(
+                startPosition.X.Scale, startPosition.X.Offset + delta.X,
+                startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
+            )
+        end
+    end)
+end
+
+makePanelMovableAndCollapsible(left, "PLAYER TRACKER", UDim2.fromOffset(260, 260), UDim2.fromOffset(42, 112))
+makePanelMovableAndCollapsible(right, "RADAR", UDim2.fromOffset(190, 210), UDim2.fromOffset(42, 112))
+
 -- CENTRAL: circular targeting HUD inspired by the supplied reference.
 local center = frame(gui, "CentralHUD", UDim2.fromOffset(330, 330), UDim2.new(0.5, -165, 0.5, -165), BLACK, 1)
+
+-- Concentric red vision bands, kept transparent so gameplay stays visible.
+for index, diameter in ipairs({306, 270, 202, 158}) do
+    local band = frame(center, "RedVisionBand_" .. index,
+        UDim2.fromOffset(diameter, diameter),
+        UDim2.new(0.5, -diameter / 2, 0.5, -diameter / 2),
+        BLACK, 1)
+    band.Active = false
+    corner(band, 1)
+    stroke(band, RED, index == 1 and 1.5 or 1, index == 1 and 0.28 or 0.52)
+end
+
+-- Short red scan spokes around the center ring.
+local scanSpokes = {}
+for index = 0, 11 do
+    local angle = math.rad(index * 30)
+    local spoke = line(center, "RedScanSpoke_" .. index,
+        UDim2.fromOffset(13, 2),
+        UDim2.new(0.5, math.cos(angle) * 112, 0.5, math.sin(angle) * 112),
+        RED, index * 30, 0.12)
+    spoke.AnchorPoint = Vector2.new(0.5, 0.5)
+    spoke.Active = false
+    scanSpokes[#scanSpokes + 1] = spoke
+end
+
 local outer = frame(center, "OuterRing", UDim2.fromOffset(286, 286), UDim2.new(0.5, -143, 0.5, -143), BLACK, 1)
 corner(outer, 1); stroke(outer, WHITE, 1.1, 0.48)
 local mid = frame(center, "MainRing", UDim2.fromOffset(236, 236), UDim2.new(0.5, -118, 0.5, -118), BLACK, 1)
@@ -393,6 +536,14 @@ local function updateRadar(player, targetRoot, myRoot)
 end
 
 RunService.RenderStepped:Connect(function()
+    local scanRotation = (os.clock() * 22) % 360
+    for index, spoke in ipairs(scanSpokes) do
+        local angle = (index - 1) * 30 + scanRotation
+        local radians = math.rad(angle)
+        spoke.Position = UDim2.new(0.5, math.cos(radians) * 112, 0.5, math.sin(radians) * 112)
+        spoke.Rotation = angle
+    end
+
     local camera = workspace.CurrentCamera
     local char = LocalPlayer.Character
     local myRoot = char and char:FindFirstChild("HumanoidRootPart")
