@@ -1,887 +1,321 @@
---[[
-    SUPERIOR OS V6.2
-    SPECTATOR ORB + OBSERVATION HUD
-
-    COLOR SYSTEM:
-    RED / WHITE / BLACK
-
-    Use como LocalScript em StarterPlayer > StarterPlayerScripts.
-]]
+-- [[ SUPERIOR ORB V8 - HOLOGRAM + VISIBLE PLAYER SCANNER ]]
+-- Local visual HUD. Player markers are shown only when the character is on-screen
+-- and has a clear line of sight (no wall-through highlighting).
 
 if not game:IsLoaded() then game.Loaded:Wait() end
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
-local Stats = game:GetService("Stats")
-
-local Camera = workspace.CurrentCamera
 local LocalPlayer = Players.LocalPlayer
-
---==================================================
--- CONFIGURATION
---==================================================
-
-local bolinha = nil
-local velocityMotor = nil
-
-
-local inicioSessao = os.clock()
-local fps = 0
-local frames = 0
-local ultimoFPS = os.clock()
-
-local TOPO = 64              -- espaço para os botões do Roblox
-local ALTURA_TELA_PEQUENA = 600
-
--- SUPERIOR COLOR PALETTE
-
-local RED = Color3.fromRGB(0, 220, 255) -- ciano holográfico
-local WHITE = Color3.fromRGB(225, 250, 255)
-local DARK = Color3.fromRGB(4, 18, 28)
-local GREY = Color3.fromRGB(130, 190, 205)
-local BLACK = Color3.fromRGB(0, 0, 0)
-
-local cicloCores = {
-    Color3.fromRGB(0, 220, 255),
-    Color3.fromRGB(235, 255, 255),
-    Color3.fromRGB(40, 105, 190)
-}
-
---==================================================
--- GUI SETUP
---==================================================
-
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
-if PlayerGui:FindFirstChild("SuperiorOS") then
-    PlayerGui.SuperiorOS:Destroy()
-end
+local Camera = workspace.CurrentCamera
+local controlandoBolinha = false
+local bolinha = nil
+local velocityMotor = nil
+local velocidadeVoo = 45
+local direcaoVertical = 0
+
+local cicloCores = {
+    Color3.fromRGB(235, 255, 255),
+    Color3.fromRGB(0, 220, 255),
+    Color3.fromRGB(55, 125, 255),
+}
+
+-- Remove a versão anterior, caso exista.
+local antigo = PlayerGui:FindFirstChild("OrbeControlHub")
+if antigo then antigo:Destroy() end
+
+local cyan = Color3.fromRGB(0, 220, 255)
+local white = Color3.fromRGB(235, 250, 255)
+local dark = Color3.fromRGB(5, 15, 25)
 
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "SuperiorOS"
+ScreenGui.Name = "OrbeControlHub"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.IgnoreGuiInset = true
 ScreenGui.DisplayOrder = 20
 ScreenGui.Parent = PlayerGui
 
---==================================================
--- UI UTILITIES
---==================================================
-
-local function corner(obj, radius)
+local function arredondar(obj, raio)
     local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(0, radius or 5)
+    c.CornerRadius = UDim.new(raio or 1, 0)
     c.Parent = obj
+    return c
 end
 
-local function stroke(obj, color, thickness)
+local function contorno(obj, cor, espessura, transparencia)
     local s = Instance.new("UIStroke")
-    s.Color = color or RED
-    s.Thickness = thickness or 1
-    s.Transparency = 0.08
+    s.Color = cor
+    s.Thickness = espessura or 1.5
+    s.Transparency = transparencia or 0
     s.Parent = obj
     return s
 end
 
-local function label(parent, name, text, size, pos, color, textSize)
-
-    local l = Instance.new("TextLabel")
-
-    l.Name = name
-    l.Size = size
-    l.Position = pos
-    l.BackgroundTransparency = 1
-
-    l.Text = text
-    l.TextColor3 = color or WHITE
-    l.TextSize = textSize or 12
-
-    l.Font = Enum.Font.GothamMedium
-    l.TextXAlignment = Enum.TextXAlignment.Left
-
-    l.Parent = parent
-
-    return l
+local function criarBotao(nome, texto, tamanho, posicao, cor, textoSize)
+    local btn = Instance.new("TextButton")
+    btn.Name = nome
+    btn.Size = tamanho
+    btn.Position = posicao
+    btn.BackgroundColor3 = dark
+    btn.BackgroundTransparency = 0.24
+    btn.Text = texto
+    btn.TextColor3 = cor
+    btn.TextSize = textoSize or 14
+    btn.Font = Enum.Font.GothamBold
+    btn.TextWrapped = true
+    btn.Active = true
+    btn.AutoButtonColor = true
+    btn.Parent = ScreenGui
+    arredondar(btn, 1)
+    contorno(btn, cor, 1.8, 0.08)
+    return btn
 end
 
-local function panel(name, size, pos, parent)
-
-    local p = Instance.new("Frame")
-
-    p.Name = name
-    p.Size = size
-    p.Position = pos
-
-    p.BackgroundColor3 = DARK
-    p.BackgroundTransparency = 0.30
-    p.BorderSizePixel = 0
-
-    p.Parent = parent or ScreenGui
-
-    corner(p, 5)
-    stroke(p, RED, 1)
-
-    return p
-end
-
---==================================================
--- HEADER (toque para abrir/fechar os painéis)
---==================================================
-
-local Header = panel(
-    "Header",
-    UDim2.new(0, 205, 0, 57),
-    UDim2.new(0, 12, 0, TOPO)
+-- Botão principal e controlos verticais.
+local MainBtn = criarBotao(
+    "MainBtn", "ORBE\nPILOTAR",
+    UDim2.new(0, 88, 0, 88),
+    UDim2.new(0.5, -44, 0.13, 0),
+    cyan, 13
 )
 
-label(
-    Header,
-    "Title",
-    "SUPERIOR OS",
-    UDim2.new(1,-15,0,29),
-    UDim2.new(0,10,0,4),
-    RED,
-    21
+local UpBtn = criarBotao(
+    "UpBtn", "▲",
+    UDim2.new(0, 54, 0, 54),
+    UDim2.new(1, -70, 0.52, -60),
+    white, 20
 )
+UpBtn.Visible = false
 
-local Subtitle = label(
-    Header,
-    "Subtitle",
-    "SYSTEM ACTIVE",
-    UDim2.new(1,-15,0,16),
-    UDim2.new(0,11,0,34),
-    WHITE,
-    10
+local DownBtn = criarBotao(
+    "DownBtn", "▼",
+    UDim2.new(0, 54, 0, 54),
+    UDim2.new(1, -70, 0.52, 8),
+    white, 20
 )
+DownBtn.Visible = false
 
-local HeaderToggle = Instance.new("TextButton")
-HeaderToggle.Name = "Toggle"
-HeaderToggle.Size = UDim2.new(1,0,1,0)
-HeaderToggle.BackgroundTransparency = 1
-HeaderToggle.Text = ""
-HeaderToggle.Parent = Header
-
--- Coluna rolável: nunca passa do fim da tela
-
-local Column = Instance.new("ScrollingFrame")
-Column.Name = "Column"
-Column.Position = UDim2.new(0,10,0,TOPO+65)
-Column.Size = UDim2.new(0,221,1,-(TOPO+73))
-Column.CanvasSize = UDim2.new(0,0,0,468)
-Column.BackgroundTransparency = 1
-Column.BorderSizePixel = 0
-Column.ScrollBarThickness = 3
-Column.ScrollBarImageColor3 = RED
-Column.ScrollingDirection = Enum.ScrollingDirection.Y
-Column.Parent = ScreenGui
-
-local columnLimit = Instance.new("UISizeConstraint")
-columnLimit.MaxSize = Vector2.new(221,468)
-columnLimit.Parent = Column
-
-local function mostrarPaineis(abrir)
-    Column.Visible = abrir
-    Subtitle.Text = abrir and "SYSTEM ACTIVE  [-]" or "SYSTEM ACTIVE  [+]"
-end
-
-local function telaPequena()
-    return Camera.ViewportSize.Y < ALTURA_TELA_PEQUENA
-end
-
-mostrarPaineis(not telaPequena())
-
-HeaderToggle.Activated:Connect(function()
-    mostrarPaineis(not Column.Visible)
+UpBtn.MouseButton1Down:Connect(function()
+    direcaoVertical = 1
+end)
+UpBtn.MouseButton1Up:Connect(function()
+    if direcaoVertical == 1 then direcaoVertical = 0 end
+end)
+UpBtn.MouseLeave:Connect(function()
+    if direcaoVertical == 1 then direcaoVertical = 0 end
 end)
 
---==================================================
--- SERVER MONITOR
---==================================================
-
-local Monitor = panel(
-    "Monitor",
-    UDim2.new(0, 130, 0, 57),
-    UDim2.new(1,-142,0,TOPO)
-)
-
-local FPSLabel = label(
-    Monitor,
-    "FPS",
-    "FPS: 0",
-    UDim2.new(1,-12,0,23),
-    UDim2.new(0,9,0,5),
-    WHITE,
-    16
-)
-
-local PingLabel = label(
-    Monitor,
-    "PING",
-    "PING: --",
-    UDim2.new(1,-12,0,20),
-    UDim2.new(0,9,0,30),
-    GREY,
-    11
-)
-
---==================================================
--- SUIT DIAGNOSTICS
---==================================================
-
-local Diagnostics = panel(
-    "Diagnostics",
-    UDim2.new(0, 215, 0, 195),
-    UDim2.new(0,2,0,2),
-    Column
-)
-
-label(
-    Diagnostics,
-    "DiagTitle",
-    "SUIT DIAGNOSTICS",
-    UDim2.new(1,-15,0,23),
-    UDim2.new(0,10,0,5),
-    WHITE,
-    12
-)
-
-local HealthLabel = label(
-    Diagnostics,
-    "Health",
-    "100%",
-    UDim2.new(1,0,0,35),
-    UDim2.new(0,0,0,35),
-    RED,
-    27
-)
-
-HealthLabel.TextXAlignment = Enum.TextXAlignment.Center
-
-local IntegrityLabel = label(
-    Diagnostics,
-    "Integrity",
-    "SUIT INTEGRITY",
-    UDim2.new(1,0,0,18),
-    UDim2.new(0,0,0,70),
-    WHITE,
-    10
-)
-
-IntegrityLabel.TextXAlignment = Enum.TextXAlignment.Center
-
-local function diagnosticLine(y, name, initial)
-
-    label(
-        Diagnostics,
-        name,
-        name,
-        UDim2.new(0,115,0,20),
-        UDim2.new(0,12,0,y),
-        GREY,
-        10
-    )
-
-    local right = label(
-        Diagnostics,
-        name.."Value",
-        initial,
-        UDim2.new(0,75,0,20),
-        UDim2.new(1,-83,0,y),
-        RED,
-        10
-    )
-
-    right.TextXAlignment = Enum.TextXAlignment.Right
-
-    return right
-end
-
-local WebStatus = diagnosticLine(100,"WEB SHOOTERS","READY")
-local SenseStatus = diagnosticLine(121,"SPIDER SENSE","ACTIVE")
-local OrbStatus = diagnosticLine(142,"ORBITAL SYSTEM","ONLINE")
-local SessionStatus = diagnosticLine(163,"SESSION","ACTIVE")
-
---==================================================
--- OBSERVATION SCANNER
---==================================================
-
-local ScanPanel = panel(
-    "ObservationScan",
-    UDim2.new(0,215,0,175),
-    UDim2.new(0,2,0,207),
-    Column
-)
-
-label(
-    ScanPanel,
-    "ScanTitle",
-    "OBSERVATION SCAN",
-    UDim2.new(1,-15,0,23),
-    UDim2.new(0,10,0,5),
-    RED,
-    12
-)
-
-local PlayerCount = label(
-    ScanPanel,
-    "PlayerCount",
-    "PLAYERS: 0",
-    UDim2.new(1,-15,0,18),
-    UDim2.new(0,10,0,27),
-    WHITE,
-    10
-)
-
-local PlayerList = Instance.new("ScrollingFrame")
-
-PlayerList.Name = "PlayerList"
-PlayerList.Size = UDim2.new(1,-15,1,-53)
-PlayerList.Position = UDim2.new(0,8,0,47)
-
-PlayerList.BackgroundTransparency = 1
-PlayerList.BorderSizePixel = 0
-
-PlayerList.ScrollBarThickness = 2
-PlayerList.ScrollBarImageColor3 = RED
-
-PlayerList.CanvasSize = UDim2.new(0,0,0,0)
-PlayerList.Parent = ScanPanel
-
-local PlayerLayout = Instance.new("UIListLayout")
-
-PlayerLayout.Padding = UDim.new(0,4)
-PlayerLayout.Parent = PlayerList
-
---==================================================
--- ENVIRONMENT
---==================================================
-
-local Environment = panel(
-    "Environment",
-    UDim2.new(0,215,0,75),
-    UDim2.new(0,2,0,391),
-    Column
-)
-
-label(
-    Environment,
-    "EnvironmentTitle",
-    "ENVIRONMENT",
-    UDim2.new(1,-15,0,20),
-    UDim2.new(0,10,0,3),
-    WHITE,
-    11
-)
-
-local TimeLabel = label(
-    Environment,
-    "Time",
-    "SESSION: 00:00",
-    UDim2.new(1,-15,0,18),
-    UDim2.new(0,10,0,25),
-    GREY,
-    10
-)
-
-local LocationLabel = label(
-    Environment,
-    "Location",
-    "LOCATION: LOCAL",
-    UDim2.new(1,-15,0,18),
-    UDim2.new(0,10,0,46),
-    GREY,
-    10
-)
-
---==================================================
--- CENTRAL TARGETING RETICLE
---==================================================
-
-local Reticle = Instance.new("Frame")
-
-Reticle.Name = "TargetingReticle"
-Reticle.Size = UDim2.new(0,145,0,145)
-
-Reticle.AnchorPoint = Vector2.new(0.5,0.5)
-Reticle.Position = UDim2.new(0.5,0,0.5,0)
-
-Reticle.BackgroundTransparency = 1
-Reticle.Parent = ScreenGui
-
-local Ring = Instance.new("Frame")
-
-Ring.Size = UDim2.new(1,0,1,0)
-Ring.BackgroundTransparency = 1
-Ring.Parent = Reticle
-
-corner(Ring,100)
-local ringStroke = stroke(Ring,RED,2)
-
--- A rotação é aplicada ao Frame do anel.
--- UIGradient não pode ser colocado dentro de UIStroke; isso causava
--- um erro de execução antes de os botões serem criados.
-
-local InnerRing = Instance.new("Frame")
-
-InnerRing.Size = UDim2.new(0,35,0,35)
-
-InnerRing.AnchorPoint = Vector2.new(0.5,0.5)
-InnerRing.Position = UDim2.new(0.5,0,0.5,0)
-
-InnerRing.BackgroundTransparency = 1
-InnerRing.Parent = Reticle
-
-corner(InnerRing,100)
-stroke(InnerRing,WHITE,1)
-
-local CenterDot = Instance.new("Frame")
-
-CenterDot.Size = UDim2.new(0,5,0,5)
-
-CenterDot.AnchorPoint = Vector2.new(0.5,0.5)
-CenterDot.Position = UDim2.new(0.5,0,0.5,0)
-
-CenterDot.BackgroundColor3 = RED
-CenterDot.BorderSizePixel = 0
-CenterDot.Parent = Reticle
-
-corner(CenterDot,10)
-
-local function makeLine(parent,size,pos)
-
-    local line = Instance.new("Frame")
-
-    line.Size = size
-    line.Position = pos
-
-    line.BackgroundColor3 = RED
-    line.BorderSizePixel = 0
-
-    line.Parent = parent
-
-    return line
-end
-
-makeLine(
-    Reticle,
-    UDim2.new(0,1,0,25),
-    UDim2.new(0.5,0,0,-28)
-)
-
-makeLine(
-    Reticle,
-    UDim2.new(0,1,0,25),
-    UDim2.new(0.5,0,1,3)
-)
-
-makeLine(
-    Reticle,
-    UDim2.new(0,25,0,1),
-    UDim2.new(0,-28,0.5,0)
-)
-
-makeLine(
-    Reticle,
-    UDim2.new(0,25,0,1),
-    UDim2.new(1,3,0.5,0)
-)
-
---==================================================
--- RETICLE ANIMATION
---==================================================
-
-task.spawn(function()
-
-    while ScreenGui.Parent do
-
-        TweenService:Create(
-            Ring,
-            TweenInfo.new(
-                1.5,
-                Enum.EasingStyle.Sine,
-                Enum.EasingDirection.InOut
-            ),
-            {
-                Rotation = Ring.Rotation + 90
-            }
-        ):Play()
-
-        TweenService:Create(
-            CenterDot,
-            TweenInfo.new(0.7),
-            {
-                BackgroundColor3 = WHITE
-            }
-        ):Play()
-
-        task.wait(0.7)
-
-        TweenService:Create(
-            CenterDot,
-            TweenInfo.new(0.7),
-            {
-                BackgroundColor3 = RED
-            }
-        ):Play()
-
-        task.wait(0.8)
-
-    end
+DownBtn.MouseButton1Down:Connect(function()
+    direcaoVertical = -1
+end)
+DownBtn.MouseButton1Up:Connect(function()
+    if direcaoVertical == -1 then direcaoVertical = 0 end
+end)
+DownBtn.MouseLeave:Connect(function()
+    if direcaoVertical == -1 then direcaoVertical = 0 end
 end)
 
---==================================================
--- ORB CREATION
---==================================================
+-- Scanner: um marcador simples por jogador, apenas com linha de visão.
+local marcadores = {}
 
+local function criarMarcador(player)
+    local holder = Instance.new("Frame")
+    holder.Name = "Player_" .. player.UserId
+    holder.Size = UDim2.fromOffset(130, 76)
+    holder.BackgroundTransparency = 1
+    holder.Visible = false
+    holder.Parent = ScreenGui
+
+    local circle = Instance.new("Frame")
+    circle.Name = "Circle"
+    circle.Size = UDim2.fromOffset(38, 38)
+    circle.Position = UDim2.new(0.5, -19, 0, 18)
+    circle.BackgroundTransparency = 1
+    circle.Parent = holder
+    arredondar(circle, 1)
+    contorno(circle, cyan, 1.7, 0.05)
+
+    local inner = Instance.new("Frame")
+    inner.Size = UDim2.fromOffset(5, 5)
+    inner.Position = UDim2.new(0.5, -2.5, 0.5, -2.5)
+    inner.BackgroundColor3 = white
+    inner.BackgroundTransparency = 0.1
+    inner.Parent = circle
+    arredondar(inner, 1)
+
+    local name = Instance.new("TextLabel")
+    name.Name = "PlayerName"
+    name.Size = UDim2.new(1, 0, 0, 18)
+    name.Position = UDim2.new(0, 0, 0, 0)
+    name.BackgroundTransparency = 1
+    name.TextColor3 = white
+    name.TextStrokeTransparency = 0.55
+    name.TextSize = 12
+    name.Font = Enum.Font.GothamBold
+    name.Text = player.DisplayName
+    name.Parent = holder
+
+    local distance = Instance.new("TextLabel")
+    distance.Name = "Distance"
+    distance.Size = UDim2.new(1, 0, 0, 16)
+    distance.Position = UDim2.new(0, 0, 0, 57)
+    distance.BackgroundTransparency = 1
+    distance.TextColor3 = cyan
+    distance.TextStrokeTransparency = 0.6
+    distance.TextSize = 11
+    distance.Font = Enum.Font.GothamMedium
+    distance.Parent = holder
+
+    marcadores[player] = holder
+end
+
+local function removerMarcador(player)
+    local marker = marcadores[player]
+    if marker then marker:Destroy() end
+    marcadores[player] = nil
+end
+
+for _, player in ipairs(Players:GetPlayers()) do
+    if player ~= LocalPlayer then criarMarcador(player) end
+end
+
+Players.PlayerAdded:Connect(function(player)
+    if player ~= LocalPlayer then criarMarcador(player) end
+end)
+
+Players.PlayerRemoving:Connect(removerMarcador)
+
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+rayParams.IgnoreWater = true
+
+local function temLinhaDeVisao(targetCharacter, targetRoot)
+    local camera = workspace.CurrentCamera
+    local character = LocalPlayer.Character
+    rayParams.FilterDescendantsInstances = {character, targetCharacter}
+    local origem = camera.CFrame.Position
+    local direcao = targetRoot.Position - origem
+    local resultado = workspace:Raycast(origem, direcao, rayParams)
+    -- Como o personagem alvo foi excluído, qualquer resultado é um obstáculo.
+    return resultado == nil
+end
+
+-- Cria o orbe com o mesmo sistema de movimento da V5.
 local function atualizarOrbe()
-
-    if bolinha and bolinha.Parent then
-        return
-    end
+    if bolinha and bolinha.Parent then return end
 
     bolinha = Instance.new("Part")
-
-    bolinha.Name = "SpectatorOrb"
+    bolinha.Name = "SuperiorOrb"
     bolinha.Shape = Enum.PartType.Ball
-
-    bolinha.Size = Vector3.new(1.3,1.3,1.3)
-
+    bolinha.Size = Vector3.new(1.3, 1.3, 1.3)
     bolinha.Material = Enum.Material.Neon
-    bolinha.Color = RED
-    bolinha.Transparency = 0.08
-
+    bolinha.Color = cyan
     bolinha.CanCollide = false
     bolinha.Anchored = false
-
-    local char = LocalPlayer.Character
-
-    local root = char and
-        char:FindFirstChild("HumanoidRootPart")
-
-    if root then
-        bolinha.CFrame = root.CFrame*CFrame.new(2.5,2,2.5)
-    end
-
     bolinha.Parent = workspace
 
     local att = Instance.new("Attachment")
     att.Parent = bolinha
 
     velocityMotor = Instance.new("LinearVelocity")
-
     velocityMotor.Attachment0 = att
     velocityMotor.MaxForce = 100000
-
+    velocityMotor.RelativeTo = Enum.ActuatorRelativeTo.World
+    velocityMotor.VectorVelocity = Vector3.zero
     velocityMotor.Parent = bolinha
 
     local antiGrav = Instance.new("BodyForce")
-
-    antiGrav.Force = Vector3.new(
-        0,
-        bolinha:GetMass()*workspace.Gravity,
-        0
-    )
-
+    antiGrav.Force = Vector3.new(0, bolinha:GetMass() * workspace.Gravity, 0)
     antiGrav.Parent = bolinha
 end
 
---==================================================
--- PLAYER SCANNER
---==================================================
-
-local function atualizarPlayers()
-
-    for _,v in ipairs(PlayerList:GetChildren()) do
-
-        if v:IsA("Frame") then
-            v:Destroy()
-        end
-
-    end
-
+MainBtn.MouseButton1Click:Connect(function()
     local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
 
-    local root = char and
-        char:FindFirstChild("HumanoidRootPart")
+    controlandoBolinha = not controlandoBolinha
 
-    local jogadores = {}
-
-    for _,player in ipairs(Players:GetPlayers()) do
-
-        if player ~= LocalPlayer then
-
-            local pchar = player.Character
-
-            local proot = pchar and
-                pchar:FindFirstChild("HumanoidRootPart")
-
-            local hum = pchar and
-                pchar:FindFirstChildOfClass("Humanoid")
-
-            if proot and hum then
-
-                local distancia = root and
-                    (root.Position-proot.Position).Magnitude or 0
-
-                table.insert(jogadores,{
-                    player = player,
-                    humanoid = hum,
-                    distance = distancia
-                })
-
-            end
-        end
-    end
-
-    table.sort(jogadores,function(a,b)
-        return a.distance < b.distance
-    end)
-
-    PlayerCount.Text = "PLAYERS: "..#jogadores
-
-    for i,info in ipairs(jogadores) do
-
-        if i > 8 then
-            break
-        end
-
-        local row = Instance.new("Frame")
-
-        row.Size = UDim2.new(1,-5,0,31)
-        row.BackgroundColor3 = Color3.fromRGB(20,20,23)
-        row.BackgroundTransparency = 0.32
-
-        row.BorderSizePixel = 0
-        row.Parent = PlayerList
-
-        corner(row,3)
-
-        label(
-            row,
-            "PlayerName",
-            info.player.DisplayName,
-            UDim2.new(0.48,0,0,15),
-            UDim2.new(0,5,0,1),
-            WHITE,
-            10
-        )
-
-        local health = math.floor(info.humanoid.Health)
-        local maxHealth = math.floor(info.humanoid.MaxHealth)
-
-        label(
-            row,
-            "Health",
-            health.."/"..maxHealth,
-            UDim2.new(0.28,0,0,15),
-            UDim2.new(0.48,0,0,1),
-            RED,
-            9
-        )
-
-        label(
-            row,
-            "Distance",
-            math.floor(info.distance).."m",
-            UDim2.new(0.23,0,0,15),
-            UDim2.new(0.76,0,0,1),
-            WHITE,
-            9
-        )
-
-        -- HEALTH BAR
-
-        local barBG = Instance.new("Frame")
-
-        barBG.Size = UDim2.new(1,-10,0,3)
-        barBG.Position = UDim2.new(0,5,1,-6)
-
-        barBG.BackgroundColor3 = Color3.fromRGB(8,45,58)
-        barBG.BorderSizePixel = 0
-
-        barBG.Parent = row
-
-        local bar = Instance.new("Frame")
-
-        bar.Size = UDim2.new(
-            math.clamp(
-                info.humanoid.Health /
-                math.max(info.humanoid.MaxHealth,1),
-                0,
-                1
-            ),
-            0,1,0
-        )
-
-        bar.BackgroundColor3 = RED
-        bar.BorderSizePixel = 0
-
-        bar.Parent = barBG
-
-    end
-
-    PlayerList.CanvasSize = UDim2.new(
-        0,
-        0,
-        0,
-        PlayerLayout.AbsoluteContentSize.Y+5
-    )
-end
-
---==================================================
--- MAIN UPDATE LOOP
---==================================================
-
-RunService.RenderStepped:Connect(function()
-
-    if workspace.CurrentCamera then
-        Camera = workspace.CurrentCamera
-    end
-
-    local char = LocalPlayer.Character
-
-    local root = char and
-        char:FindFirstChild("HumanoidRootPart")
-
-    local hum = char and
-        char:FindFirstChildOfClass("Humanoid")
-
-    if root and hum then
-
-        local proporcao = math.clamp(
-            hum.Health / math.max(hum.MaxHealth,1),
-            0,
-            1
-        )
-
-        HealthLabel.Text = math.max(0, math.ceil(proporcao*100 - 0.001)).."%"
-
-        if hum.Health <= 0 then
-            HealthLabel.TextColor3 = RED
-        else
-            HealthLabel.TextColor3 = WHITE
-        end
-
-        -- a orbe aparece desde o início (e volta se for destruída)
+    if controlandoBolinha then
         atualizarOrbe()
+        root.Anchored = true
+        bolinha.CFrame = root.CFrame * CFrame.new(0, 4, -5)
+        MainBtn.Text = "RETURN"
+        MainBtn.TextColor3 = white
+        UpBtn.Visible = true
+        DownBtn.Visible = true
+        local camera = workspace.CurrentCamera
+        if camera then camera.CameraSubject = bolinha end
+    else
+        root.Anchored = false
+        MainBtn.Text = "ORBE\nPILOTAR"
+        MainBtn.TextColor3 = cyan
+        UpBtn.Visible = false
+        DownBtn.Visible = false
+        direcaoVertical = 0
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local camera = workspace.CurrentCamera
+        if camera and hum then camera.CameraSubject = hum end
+    end
+end)
 
-        if bolinha and bolinha.Parent and velocityMotor then
+-- Atualização do scanner, movimento e efeito de cor.
+RunService.RenderStepped:Connect(function()
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+    Camera = camera
 
-            local posAlvo =
-                (root.CFrame*CFrame.new(2.5,2,2.5)).Position
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
 
-            local direcao = (posAlvo-bolinha.Position)*5
+    for player, marker in pairs(marcadores) do
+        local targetChar = player.Character
+        local targetRoot = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
+        local humanoid = targetChar and targetChar:FindFirstChildOfClass("Humanoid")
 
-            velocityMotor.VectorVelocity = direcao
+        if targetRoot and humanoid and humanoid.Health > 0 then
+            local screenPos, onScreen = camera:WorldToViewportPoint(targetRoot.Position + Vector3.new(0, 2.8, 0))
+            local distanceStuds = root and (targetRoot.Position - root.Position).Magnitude or 0
+            local visible = onScreen and screenPos.Z > 0 and temLinhaDeVisao(targetChar, targetRoot)
 
+            marker.Visible = visible
+            if visible then
+                marker.Position = UDim2.fromOffset(screenPos.X - 65, screenPos.Y - 38)
+                marker.PlayerName.Text = player.DisplayName
+                marker.Distance.Text = string.format("%d studs", math.floor(distanceStuds + 0.5))
+            end
+        else
+            marker.Visible = false
         end
     end
 
-    -- ORB COLOR ANIMATION
+    if not root then return end
+
+    if controlandoBolinha and bolinha and bolinha.Parent and velocityMotor then
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local moveDirection = hum and hum.MoveDirection or Vector3.zero
+        velocityMotor.VectorVelocity =
+            (moveDirection * velocidadeVoo) +
+            (Vector3.new(0, direcaoVertical, 0) * velocidadeVoo)
+    else
+        if not bolinha or not bolinha.Parent then
+            atualizarOrbe()
+        end
+        if bolinha and velocityMotor then
+            local posAlvo = (root.CFrame * CFrame.new(2.5, 2, 2.5)).Position
+            velocityMotor.VectorVelocity = (posAlvo - bolinha.Position) * 5
+        end
+    end
 
     if bolinha and bolinha.Parent then
-
-        local tempo = os.clock()*0.7
-
-        local progresso = tempo%#cicloCores
-
-        local indice = math.floor(progresso)+1
-
-        local proximo = (indice%#cicloCores)+1
-
-        bolinha.Color = cicloCores[indice]:Lerp(
-            cicloCores[proximo],
-            progresso%1
-        )
-
-    end
-
-    -- FPS COUNTER
-
-    frames = frames+1
-
-    if os.clock()-ultimoFPS >= 1 then
-
-        fps = frames
-        frames = 0
-        ultimoFPS = os.clock()
-
-        FPSLabel.Text = "FPS: "..fps
-
-    end
-
-end)
-
---==================================================
--- INFORMATION REFRESH
---==================================================
-
-task.spawn(function()
-
-    while ScreenGui.Parent do
-
-        local elapsed = math.floor(
-            os.clock()-inicioSessao
-        )
-
-        local minutes = math.floor(elapsed/60)
-        local seconds = elapsed%60
-
-        TimeLabel.Text = string.format(
-            "SESSION: %02d:%02d",
-            minutes,
-            seconds
-        )
-
-        local pingText = "--"
-
-        pcall(function()
-
-            local network = Stats.Network
-
-            local item =
-                network.ServerStatsItem["Data Ping"]
-
-            pingText = math.floor(
-                item:GetValue()
-            ).." MS"
-
-        end)
-
-        PingLabel.Text = "PING: "..pingText
-
-        local char = LocalPlayer.Character
-
-        local hum = char and
-            char:FindFirstChildOfClass("Humanoid")
-
-        if hum then
-
-            WebStatus.Text = "READY"
-            SenseStatus.Text = "ACTIVE"
-
-        else
-
-            WebStatus.Text = "OFFLINE"
-            SenseStatus.Text = "OFFLINE"
-
-        end
-
-        atualizarPlayers()
-
-        task.wait(1)
-
+        local tempo = os.clock()
+        local progresso = (tempo * 0.7) % #cicloCores
+        local indice = math.floor(progresso) + 1
+        local proximo = (indice % #cicloCores) + 1
+        bolinha.Color = cicloCores[indice]:Lerp(cicloCores[proximo], progresso % 1)
     end
 end)
 
---==================================================
--- SYSTEM START
---==================================================
-
-print("--------------------------------")
-print("SUPERIOR OS V6.2")
-print("COLOR SYSTEM: RED / WHITE / BLACK")
-print("OBSERVATION SYSTEM: ACTIVE")
-print("SPECTATOR ORB: READY")
-print("--------------------------------")
+print("[SUPERIOR ORB V8] Hologram HUD + visible player scanner loaded")
