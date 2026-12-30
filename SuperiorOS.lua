@@ -335,8 +335,10 @@ mainBtn.Font = Enum.Font.GothamBold
 mainBtn.Parent = gui
 corner(mainBtn, 1); stroke(mainBtn, RED, 2, 0.05)
 
--- Permite arrastar os três controlos do orbe com rato ou toque.
+-- Os botões começam bloqueados. O utilizador ativa MOVE para os reposicionar.
 local UserInputService = game:GetService("UserInputService")
+local botoesTravados = true
+
 local function tornarMovel(button)
     local dragging = false
     local dragInput = nil
@@ -345,6 +347,7 @@ local function tornarMovel(button)
     local moved = false
 
     button.InputBegan:Connect(function(input)
+        if botoesTravados then return end
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
@@ -413,6 +416,33 @@ end
 local upBtn = makeControl("UpBtn", "▲", UDim2.new(1, -160, 1, -180))
 local downBtn = makeControl("DownBtn", "▼", UDim2.new(1, -160, 1, -122))
 upBtn.Visible, downBtn.Visible = false, false
+
+-- Dedicated lock switch: LOCK prevents accidental movement; MOVE enables dragging.
+local lockBtn = Instance.new("TextButton")
+lockBtn.Name = "OrbButtonsLock"
+lockBtn.Size = UDim2.fromOffset(66, 30)
+lockBtn.Position = UDim2.new(1, -86, 0, 112)
+lockBtn.BackgroundColor3 = BLACK
+lockBtn.BackgroundTransparency = 0.12
+lockBtn.Text = "LOCK"
+lockBtn.TextColor3 = WHITE
+lockBtn.TextSize = 11
+lockBtn.Font = Enum.Font.GothamBold
+lockBtn.Parent = gui
+corner(lockBtn, 0.22)
+local lockStroke = stroke(lockBtn, RED, 1.5, 0.08)
+
+local function refreshLockButton()
+    lockBtn.Text = botoesTravados and "LOCK" or "MOVE"
+    lockBtn.TextColor3 = botoesTravados and WHITE or RED
+    lockStroke.Color = botoesTravados and RED or WHITE
+end
+
+lockBtn.Activated:Connect(function()
+    botoesTravados = not botoesTravados
+    refreshLockButton()
+end)
+refreshLockButton()
 
 local function setVertical(value)
     direcaoVertical = value
