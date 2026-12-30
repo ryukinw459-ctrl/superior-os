@@ -38,40 +38,46 @@ gui.IgnoreGuiInset = true
 gui.DisplayOrder = 25
 gui.Parent = PlayerGui
 
--- CONTINUOUS RED SIDE VIGNETTE: wider side fades cover the areas marked by the user.
-local function addVignetteEdge(name, size, position, rotation, transparency)
+-- SOFT FULL-SCREEN RED VIGNETTE:
+-- A very light red tint fills the whole screen; stronger edge fades create the vignette.
+local screenTint = Instance.new("Frame")
+screenTint.Name = "VignetteScreenTint"
+screenTint.Size = UDim2.fromScale(1, 1)
+screenTint.Position = UDim2.fromScale(0, 0)
+screenTint.BackgroundColor3 = RED
+screenTint.BackgroundTransparency = 0.94
+screenTint.BorderSizePixel = 0
+screenTint.Active = false
+screenTint.ZIndex = 2
+screenTint.Parent = gui
+
+local function addSideVignette(name, position, rotation)
     local edge = Instance.new("Frame")
     edge.Name = name
-    edge.Size = size
+    edge.Size = UDim2.new(0, 260, 1, 0)
     edge.Position = position
     edge.BackgroundColor3 = RED
     edge.BackgroundTransparency = 0
     edge.BorderSizePixel = 0
     edge.Active = false
-    edge.ZIndex = 2
+    edge.ZIndex = 3
     edge.Parent = gui
 
     local gradient = Instance.new("UIGradient")
     gradient.Rotation = rotation
     gradient.Color = ColorSequence.new(RED, RED)
     gradient.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, transparency),
-        NumberSequenceKeypoint.new(0.42, math.min(transparency + 0.30, 0.92)),
+        NumberSequenceKeypoint.new(0, 0.58),
+        NumberSequenceKeypoint.new(0.30, 0.72),
+        NumberSequenceKeypoint.new(0.72, 0.90),
         NumberSequenceKeypoint.new(1, 1)
     })
     gradient.Parent = edge
     return edge
 end
 
--- Wider left/right fades reach around the side panels instead of leaving thin strips.
-local SIDE_WIDTH = 230
-local TOP_HEIGHT = 90
-addVignetteEdge("VignetteLeft", UDim2.new(0, SIDE_WIDTH, 1, 0), UDim2.new(0, 0, 0, 0), 0, 0.18)
-addVignetteEdge("VignetteRight", UDim2.new(0, SIDE_WIDTH, 1, 0), UDim2.new(1, -SIDE_WIDTH, 0, 0), 180, 0.18)
-
--- Top and bottom fades overlap the side fades so the corners remain continuous.
-addVignetteEdge("VignetteTop", UDim2.new(1, 0, 0, TOP_HEIGHT), UDim2.new(0, 0, 0, 0), 90, 0.25)
-addVignetteEdge("VignetteBottom", UDim2.new(1, 0, 0, TOP_HEIGHT), UDim2.new(0, 0, 1, -TOP_HEIGHT), 270, 0.25)
+addSideVignette("VignetteLeft", UDim2.new(0, 0, 0, 0), 0)
+addSideVignette("VignetteRight", UDim2.new(1, -260, 0, 0), 180)
 
 local function corner(obj, scale)
     local c = Instance.new("UICorner")
