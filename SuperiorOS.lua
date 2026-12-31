@@ -435,6 +435,44 @@ local coreTag = label(center, "CoreTag", "CORE // 01",
     8, MUTED, Enum.Font.GothamBold)
 coreTag.TextXAlignment = Enum.TextXAlignment.Center
 
+
+-- EXPANSION PACK: threat compass, player analysis, motion tracker,
+-- system diagnostics, friend link and active scan. Informational only.
+local infoPanel = frame(gui, "SuperiorTelemetry", UDim2.fromOffset(330, 104),
+    UDim2.new(0.5, -165, 1, -122), PANEL, 0.16)
+corner(infoPanel, 0.08)
+stroke(infoPanel, RED, 1.2, 0.12)
+label(infoPanel, "TelemetryHeader", "SUPERIOR // LIVE TELEMETRY", UDim2.new(1, -16, 0, 20),
+    UDim2.fromOffset(9, 3), 10, RED, Enum.Font.GothamBold)
+line(infoPanel, "TelemetryDivider", UDim2.new(1, -18, 0, 1), UDim2.fromOffset(9, 24), RED, 0, 0.35)
+local compassReadout = label(infoPanel, "ThreatCompass", "COMPASS  //  NO CONTACT", UDim2.new(0.5, -12, 0, 18), UDim2.fromOffset(9, 29), 9, WHITE)
+local analysisReadout = label(infoPanel, "PlayerAnalysis", "ANALYSIS  //  --", UDim2.new(0.5, -12, 0, 18), UDim2.new(0.5, 0, 0, 29), 9, WHITE)
+local motionReadout = label(infoPanel, "MotionTracker", "MOTION  //  --", UDim2.new(0.5, -12, 0, 18), UDim2.fromOffset(9, 51), 9, MUTED)
+local friendReadout = label(infoPanel, "FriendLink", "FRIEND LINK  //  CHECKING", UDim2.new(0.5, -12, 0, 18), UDim2.new(0.5, 0, 0, 51), 9, MUTED)
+local diagnosticsReadout = label(infoPanel, "Diagnostics", "FPS --  |  PING --", UDim2.new(1, -18, 0, 16), UDim2.fromOffset(9, 78), 8, MUTED)
+
+-- Animated sweep line for the active scan display.
+local scanSweep = frame(miniMap, "ActiveScanSweep", UDim2.fromOffset(72, 1),
+    UDim2.new(0.5, 0, 0.5, 0), RED, 0.18)
+scanSweep.AnchorPoint = Vector2.new(0, 0.5)
+scanSweep.ZIndex = 5
+
+local friendCache = {}
+local function isFriend(player)
+    if friendCache[player.UserId] ~= nil then return friendCache[player.UserId] end
+    local ok, result = pcall(function() return LocalPlayer:IsFriendsWith(player.UserId) end)
+    friendCache[player.UserId] = ok and result or false
+    return friendCache[player.UserId]
+end
+
+local function compassDirection(fromPosition, toPosition)
+    local delta = toPosition - fromPosition
+    local angle = (math.deg(math.atan2(delta.X, -delta.Z)) + 360) % 360
+    local directions = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"}
+    return directions[(math.floor((angle + 22.5) / 45) % 8) + 1]
+end
+
+
 -- Main pilot control and vertical controls, placed low/right to avoid the center.
 local mainBtn = Instance.new("TextButton")
 mainBtn.Name = "MainBtn"
@@ -703,7 +741,10 @@ local function updateRadar(player, targetRoot, myRoot)
     item.Name.Visible = true
 end
 
-RunService.RenderStepped:Connect(function()
+local fpsSmoothed = 60
+RunService.RenderStepped:Connect(function(dt)
+    if dt and dt > 0 then fpsSmoothed = fpsSmoothed * 0.9 + (1 / dt) * 0.1 end
+    scanSweep.Rotation = (os.clock() * 95) % 360
     local scanRotation = (os.clock() * 22) % 360
     for index, spoke in ipairs(scanSpokes) do
         local angle = (index - 1) * 30 + scanRotation
@@ -718,6 +759,7 @@ RunService.RenderStepped:Connect(function()
     if not camera or not myRoot then return end
 
     local count = 0
+    local nearestPlayer, nearestRoot, nearestHum, nearestDistance
     for player, marker in pairs(markers) do
         local targetChar = player.Character
         local targetRoot = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
@@ -727,6 +769,9 @@ RunService.RenderStepped:Connect(function()
         if targetRoot and hum and hum.Health > 0 then
             count += 1
             local dist = (targetRoot.Position - myRoot.Position).Magnitude
+            if not nearestDistance or dist < nearestDistance then
+                nearestPlayer, nearestRoot, nearestHum, nearestDistance = player, targetRoot, hum, dist
+            end
             if row then
                 row.Distance.Text = string.format("%d st", math.floor(dist + 0.5))
             end
@@ -755,6 +800,28 @@ RunService.RenderStepped:Connect(function()
     end
     playerCount.Text = "PLAYERS: " .. tostring(count)
     list.CanvasSize = UDim2.new(0, 0, 0, listLayout.AbsoluteContentSize.Y + 4)
+    if nearestPlayer and nearestRoot and nearestHum then
+        local speed = nearestRoot.AssemblyLinearVelocity.Magnitude
+        local direction = compassDirection(myRoot.Position, nearestRoot.Position)
+        compassReadout.Text = "THREAT COMPASS  //  " .. direction
+        analysisReadout.Text = string.format("ANALYSIS  //  %s  %d%%", string.sub(nearestPlayer.DisplayName, 1, 10), math.floor((nearestHum.Health / math.max(nearestHum.MaxHealth, 1)) * 100 + 0.5))
+        motionReadout.Text = string.format("MOTION  //  %.1f ST/S", speed)
+        friendReadout.Text = isFriend(nearestPlayer) and "FRIEND LINK  //  FRIEND" or "FRIEND LINK  //  NOT FRIEND"
+        friendReadout.TextColor3 = isFriend(nearestPlayer) and WHITE or RED
+    else
+        compassReadout.Text = "THREAT COMPASS  //  NO CONTACT"
+        analysisReadout.Text = "ANALYSIS  //  --"
+        motionReadout.Text = "MOTION  //  --"
+        friendReadout.Text = "FRIEND LINK  //  NO CONTACT"
+        friendReadout.TextColor3 = MUTED
+    end
+    local pingText = "--"
+    pcall(function()
+        local stats = game:GetService("Stats")
+        local item = stats.Network.ServerStatsItem["Data Ping"]
+        if item then pingText = tostring(math.floor(item:GetValue())) .. " ms" end
+    end)
+    diagnosticsReadout.Text = string.format("DIAGNOSTICS  //  FPS %d  |  PING %s  |  SCAN ACTIVE", math.floor(fpsSmoothed + 0.5), pingText)
 
     if controlandoBolinha and bolinha and bolinha.Parent and velocityMotor then
         local hum = char:FindFirstChildOfClass("Humanoid")
@@ -776,4 +843,4 @@ RunService.RenderStepped:Connect(function()
     end
 end)
 
-print("[SUPERIOR ORB V17] Red/white/black HUD, scanner and orb ready")
+print("[SUPERIOR ORB V22] Full telemetry expansion, circular radar and orb ready")
