@@ -668,6 +668,70 @@ lockBtn.Activated:Connect(function()
 end)
 refreshLockButton()
 
+-- ORB SPEED SLIDER: arraste o marcador para ajustar a velocidade de voo.
+local speedPanel = frame(gui, "OrbSpeedPanel", UDim2.fromOffset(184, 42),
+    UDim2.new(0.5, -92, 1, -62), BLACK, 0.16)
+corner(speedPanel, 0.18)
+stroke(speedPanel, RED, 1.1, 0.18)
+local speedTitle = label(speedPanel, "OrbSpeedTitle", "ORBE SPEED  //  45",
+    UDim2.new(1, -12, 0, 15), UDim2.fromOffset(8, 2), 9, WHITE, Enum.Font.GothamBold)
+local speedTrack = frame(speedPanel, "SpeedTrack", UDim2.new(1, -24, 0, 5),
+    UDim2.fromOffset(12, 27), MUTED, 0.25)
+corner(speedTrack, 1)
+local speedFill = frame(speedTrack, "SpeedFill", UDim2.new(0, 0, 1, 0),
+    UDim2.fromOffset(0, 0), RED, 0)
+corner(speedFill, 1)
+local speedKnob = Instance.new("TextButton")
+speedKnob.Name = "SpeedKnob"
+speedKnob.Size = UDim2.fromOffset(15, 15)
+speedKnob.AnchorPoint = Vector2.new(0.5, 0.5)
+speedKnob.Position = UDim2.new(0, 0, 0.5, 0)
+speedKnob.BackgroundColor3 = WHITE
+speedKnob.Text = ""
+speedKnob.AutoButtonColor = false
+speedKnob.Parent = speedTrack
+corner(speedKnob, 1)
+stroke(speedKnob, RED, 1.2, 0)
+
+local minOrbSpeed, maxOrbSpeed = 15, 120
+local speedDragging = false
+local function setOrbSpeedFromX(x)
+    local width = math.max(speedTrack.AbsoluteSize.X, 1)
+    local alpha = math.clamp((x - speedTrack.AbsolutePosition.X) / width, 0, 1)
+    velocidadeVoo = math.floor(minOrbSpeed + (maxOrbSpeed - minOrbSpeed) * alpha + 0.5)
+    speedFill.Size = UDim2.new(alpha, 0, 1, 0)
+    speedKnob.Position = UDim2.new(alpha, 0, 0.5, 0)
+    speedTitle.Text = "ORBE SPEED  //  " .. tostring(velocidadeVoo)
+end
+local function updateSpeedFromInput(input)
+    setOrbSpeedFromX(input.Position.X)
+end
+speedKnob.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        speedDragging = true
+        updateSpeedFromInput(input)
+    end
+end)
+speedTrack.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        speedDragging = true
+        updateSpeedFromInput(input)
+    end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if speedDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        updateSpeedFromInput(input)
+    end
+end)
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        speedDragging = false
+    end
+end)
+local initialSpeedAlpha = (velocidadeVoo - minOrbSpeed) / (maxOrbSpeed - minOrbSpeed)
+speedFill.Size = UDim2.new(initialSpeedAlpha, 0, 1, 0)
+speedKnob.Position = UDim2.new(initialSpeedAlpha, 0, 0.5, 0)
+
 local function setVertical(value)
     direcaoVertical = value
 end
