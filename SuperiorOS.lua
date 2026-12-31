@@ -438,18 +438,90 @@ coreTag.TextXAlignment = Enum.TextXAlignment.Center
 
 -- EXPANSION PACK: threat compass, player analysis, motion tracker,
 -- system diagnostics, friend link and active scan. Informational only.
-local infoPanel = frame(gui, "SuperiorTelemetry", UDim2.fromOffset(330, 104),
-    UDim2.new(0.5, -165, 1, -122), PANEL, 0.16)
+-- Compact telemetry panel with its own independent MOVE / LOCK controls.
+local infoPanel = frame(gui, "SuperiorTelemetry", UDim2.fromOffset(270, 82),
+    UDim2.new(0.5, -135, 1, -98), PANEL, 0.16)
 corner(infoPanel, 0.08)
 stroke(infoPanel, RED, 1.2, 0.12)
-label(infoPanel, "TelemetryHeader", "SUPERIOR // LIVE TELEMETRY", UDim2.new(1, -16, 0, 20),
-    UDim2.fromOffset(9, 3), 10, RED, Enum.Font.GothamBold)
-line(infoPanel, "TelemetryDivider", UDim2.new(1, -18, 0, 1), UDim2.fromOffset(9, 24), RED, 0, 0.35)
-local compassReadout = label(infoPanel, "ThreatCompass", "COMPASS  //  NO CONTACT", UDim2.new(0.5, -12, 0, 18), UDim2.fromOffset(9, 29), 9, WHITE)
-local analysisReadout = label(infoPanel, "PlayerAnalysis", "ANALYSIS  //  --", UDim2.new(0.5, -12, 0, 18), UDim2.new(0.5, 0, 0, 29), 9, WHITE)
-local motionReadout = label(infoPanel, "MotionTracker", "MOTION  //  --", UDim2.new(0.5, -12, 0, 18), UDim2.fromOffset(9, 51), 9, MUTED)
-local friendReadout = label(infoPanel, "FriendLink", "FRIEND LINK  //  CHECKING", UDim2.new(0.5, -12, 0, 18), UDim2.new(0.5, 0, 0, 51), 9, MUTED)
-local diagnosticsReadout = label(infoPanel, "Diagnostics", "FPS --  |  PING --", UDim2.new(1, -18, 0, 16), UDim2.fromOffset(9, 78), 8, MUTED)
+local telemetryHeader = frame(infoPanel, "TelemetryDragHeader", UDim2.new(1, -82, 0, 22),
+    UDim2.fromOffset(0, 0), BLACK, 0.18)
+telemetryHeader.Active = true
+label(telemetryHeader, "TelemetryHeader", "SUPERIOR // TELEMETRY", UDim2.new(1, -8, 1, 0),
+    UDim2.fromOffset(9, 0), 9, RED, Enum.Font.GothamBold)
+
+local telemetryLock = Instance.new("TextButton")
+telemetryLock.Name = "TelemetryLockMove"
+telemetryLock.Size = UDim2.fromOffset(38, 18)
+telemetryLock.Position = UDim2.new(1, -78, 0, 2)
+telemetryLock.BackgroundColor3 = BLACK
+telemetryLock.BackgroundTransparency = 0.08
+telemetryLock.Text = "LOCK"
+telemetryLock.TextColor3 = WHITE
+telemetryLock.TextSize = 8
+telemetryLock.Font = Enum.Font.GothamBold
+telemetryLock.Parent = infoPanel
+corner(telemetryLock, 0.2)
+local telemetryLockStroke = stroke(telemetryLock, RED, 1, 0.12)
+
+local telemetryMoveHint = label(infoPanel, "TelemetryMoveHint", "DRAG", UDim2.fromOffset(34, 18),
+    UDim2.new(1, -38, 0, 2), 7, MUTED, Enum.Font.GothamBold)
+telemetryMoveHint.TextXAlignment = Enum.TextXAlignment.Center
+
+line(infoPanel, "TelemetryDivider", UDim2.new(1, -18, 0, 1), UDim2.fromOffset(9, 22), RED, 0, 0.35)
+local compassReadout = label(infoPanel, "ThreatCompass", "COMPASS // NO CONTACT", UDim2.new(0.5, -12, 0, 15), UDim2.fromOffset(9, 26), 8, WHITE)
+local analysisReadout = label(infoPanel, "PlayerAnalysis", "ANALYSIS // --", UDim2.new(0.5, -12, 0, 15), UDim2.new(0.5, 0, 0, 26), 8, WHITE)
+local motionReadout = label(infoPanel, "MotionTracker", "MOTION // --", UDim2.new(0.5, -12, 0, 15), UDim2.fromOffset(9, 44), 8, MUTED)
+local friendReadout = label(infoPanel, "FriendLink", "FRIEND // CHECKING", UDim2.new(0.5, -12, 0, 15), UDim2.new(0.5, 0, 0, 44), 8, MUTED)
+local diagnosticsReadout = label(infoPanel, "Diagnostics", "FPS --  |  PING --", UDim2.new(1, -18, 0, 14), UDim2.fromOffset(9, 63), 7, MUTED)
+
+local telemetryLocked = true
+local function refreshTelemetryLock()
+    telemetryLock.Text = telemetryLocked and "LOCK" or "MOVE"
+    telemetryLock.TextColor3 = telemetryLocked and WHITE or RED
+    telemetryLockStroke.Color = telemetryLocked and RED or WHITE
+    telemetryMoveHint.Text = telemetryLocked and "DRAG" or "MOVE"
+end
+telemetryLock.Activated:Connect(function()
+    telemetryLocked = not telemetryLocked
+    refreshTelemetryLock()
+end)
+refreshTelemetryLock()
+
+local telemetryDragging = false
+local telemetryDragInput
+local telemetryDragStart
+local telemetryStartPosition
+local telemetryInputService = game:GetService("UserInputService")
+telemetryHeader.InputBegan:Connect(function(input)
+    if telemetryLocked then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        telemetryDragging = true
+        telemetryDragStart = input.Position
+        telemetryStartPosition = infoPanel.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                telemetryDragging = false
+            end
+        end)
+    end
+end)
+telemetryHeader.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement
+    or input.UserInputType == Enum.UserInputType.Touch then
+        telemetryDragInput = input
+    end
+end)
+telemetryInputService.InputChanged:Connect(function(input)
+    if telemetryDragging and not telemetryLocked
+    and (input == telemetryDragInput or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - telemetryDragStart
+        infoPanel.Position = UDim2.new(
+            telemetryStartPosition.X.Scale, telemetryStartPosition.X.Offset + delta.X,
+            telemetryStartPosition.Y.Scale, telemetryStartPosition.Y.Offset + delta.Y
+        )
+    end
+end)
 
 -- Animated sweep line for the active scan display.
 local scanSweep = frame(miniMap, "ActiveScanSweep", UDim2.fromOffset(72, 1),
