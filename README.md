@@ -1,22 +1,30 @@
-# SUPERIOR OS
+# SUPERIOR ORB V30
 
-HUD de observação e orbe espectador para Roblox. Cores: vermelho, branco e preto.
+HUD de observação em vermelho, branco e preto para **o teu próprio jogo** no Roblox Studio.
 
-## O que tem
+## Funcionalidades
+- Lista de jogadores com distância e minimapa circular com nomes (mostra também quem está atrás de paredes).
+- Marcadores no ecrã só para jogadores com linha de visão.
+- Orbe companheira e pilotável, com ▲▼, velocidade ajustável (15–120) e botão RETURN.
+- Telemetria: bússola, vida, velocidade e amizade do jogador mais próximo, FPS e ping.
+- Painel Awareness: SAVE POS, PROFILE e rasto (TRACE).
+- Painéis recolhíveis e móveis (LOCK / MOVE), HIDE / SHOW e menu radial no botão **ORB** (começa fechado).
 
-- Diagnóstico do personagem, lista de jogadores com vida e distância, FPS e ping
-- Mira central animada
-- Orbe que acompanha o personagem (visível só para você)
+## Instalação
+1. **ServerScriptService** → novo `Script` chamado `SuperiorOrbAccess` → cola `SuperiorOrbAccess.server.lua`.
+2. **StarterPlayer → StarterPlayerScripts** → novo `LocalScript` chamado `SuperiorOS` → cola `SuperiorOS.lua`.
+3. Carrega em **Play**.
 
-## Como usar
+## Quem vê o HUD
+Como o HUD mostra a posição de outros jogadores, o servidor decide quem o pode usar:
+o dono do jogo (quando o dono é um utilizador), os UserIds em `EXTRA_USER_IDS` e testes no Studio.
+Em jogos de grupo, adiciona os UserIds à lista. Sem o script de servidor, o HUD não arranca.
 
-1. No Roblox Studio, crie um LocalScript em `StarterPlayer > StarterPlayerScripts`.
-2. Cole o conteúdo de `SuperiorOS.lua`.
-3. Aperte Play.
+## Limitações conhecidas
+- Ainda não foi executado no Roblox Studio nem num dispositivo real (ver `REVISAO_V30.md`).
+- Com `StreamingEnabled`, a zona longe do personagem pode não estar carregada ao pilotar a orbe.
+- `SAVE POS` guarda posições, mas ainda não há ecrã para as consultar.
+- O perfil `EXPLORER` é hoje igual ao `STANDARD`.
 
-No celular, toque em **SUPERIOR OS** para abrir ou fechar os painéis.
-
-## Versões
-
-- **V6.2:** layout para celular, botões ▲ ▼ não travam, vida em porcentagem, status corrigido ao renascer, orbe desde o início
-- **V6.1:** versão anterior
+## Testes
+`sh tests/run.sh` executa 21 cenários num Roblox simulado.
