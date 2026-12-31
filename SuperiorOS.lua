@@ -202,24 +202,37 @@ local function removeRow(player)
     rows[player] = nil
 end
 
--- RIGHT: compact radar + telemetry.
-local right = frame(gui, "RadarPanel", UDim2.fromOffset(190, 210), UDim2.new(1, -208, 0.5, -105), PANEL, 0.2)
-corner(right, 0.025)
+-- RIGHT: rectangular mini-map with live player names.
+local right = frame(gui, "MiniMapPanel", UDim2.fromOffset(220, 220), UDim2.new(1, -238, 0.5, -110), PANEL, 0.2)
+corner(right, 1)
 stroke(right, RED, 1.3, 0.12)
-label(right, "RadarTitle", "PROXIMITY RADAR", UDim2.new(1, -18, 0, 22), UDim2.fromOffset(10, 7), 11, WHITE, Enum.Font.GothamBold)
-local radar = frame(right, "Radar", UDim2.fromOffset(142, 142), UDim2.new(0.5, -71, 0, 34), BLACK, 0.45)
-corner(radar, 1)
-stroke(radar, RED, 1.2, 0.12)
-local radarRing2 = frame(radar, "Ring2", UDim2.new(0.66, 0, 0.66, 0), UDim2.new(0.17, 0, 0.17, 0), BLACK, 1)
-corner(radarRing2, 1); stroke(radarRing2, WHITE, 1, 0.65)
-local radarRing3 = frame(radar, "Ring3", UDim2.new(0.33, 0, 0.33, 0), UDim2.new(0.335, 0, 0.335, 0), BLACK, 1)
-corner(radarRing3, 1); stroke(radarRing3, WHITE, 1, 0.65)
-line(radar, "RadarH", UDim2.new(1, -8, 0, 1), UDim2.new(0, 4, 0.5, 0), WHITE, 0, 0.72)
-line(radar, "RadarV", UDim2.new(0, 1, 1, -8), UDim2.new(0.5, 0, 0, 4), WHITE, 0, 0.72)
-local radarCenter = frame(radar, "Center", UDim2.fromOffset(5, 5), UDim2.new(0.5, -2.5, 0.5, -2.5), WHITE, 0)
-corner(radarCenter, 1)
+label(right, "MiniMapTitle", "TACTICAL MINI MAP", UDim2.new(1, -18, 0, 22), UDim2.fromOffset(10, 7), 10, WHITE, Enum.Font.GothamBold)
+
+local miniMap = frame(right, "MiniMap", UDim2.fromOffset(174, 174), UDim2.new(0.5, -87, 0, 34), BLACK, 0.28)
+corner(miniMap, 1)
+miniMap.ClipsDescendants = true
+stroke(miniMap, RED, 1.1, 0.22)
+
+-- Circular tactical scope: concentric rings and crosshair.
+for i = 1, 3 do
+    local diameter = 174 * (i / 3)
+    local ring = frame(miniMap, "RangeRing_" .. i,
+        UDim2.fromOffset(diameter, diameter),
+        UDim2.new(0.5, -diameter / 2, 0.5, -diameter / 2), BLACK, 1)
+    corner(ring, 1)
+    stroke(ring, i == 3 and RED or WHITE, i == 3 and 1.2 or 0.8, i == 3 and 0.2 or 0.72)
+end
+line(miniMap, "CrossV", UDim2.new(0, 1, 0.82, 0), UDim2.new(0.5, 0, 0.09, 0), WHITE, 0, 0.72)
+line(miniMap, "CrossH", UDim2.new(0.82, 0, 0, 1), UDim2.new(0.09, 0, 0.5, 0), WHITE, 0, 0.72)
+
+local mapCenter = frame(miniMap, "LocalPlayerMarker",
+    UDim2.fromOffset(9, 9), UDim2.new(0.5, -4.5, 0.5, -4.5), WHITE, 0)
+corner(mapCenter, 1)
+stroke(mapCenter, RED, 1.2, 0)
+
+local mapRangeLabel = label(right, "MapRange", "RANGE 200 ST", UDim2.new(1, -20, 0, 14),
+    UDim2.new(0, 10, 1, -19), 8, MUTED, Enum.Font.GothamMedium)
 local radarDots = {}
-label(right, "RadarFoot", "RED DOTS  /  PLAYERS", UDim2.new(1, -18, 0, 18), UDim2.fromOffset(10, 181), 9, MUTED)
 
 -- Both side panels can be dragged by their top strip and collapsed into slim tabs.
 local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, collapsedSize)
@@ -307,7 +320,7 @@ local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, co
 end
 
 makePanelMovableAndCollapsible(left, "PLAYER TRACKER", UDim2.fromOffset(260, 260), UDim2.fromOffset(42, 112))
-makePanelMovableAndCollapsible(right, "RADAR", UDim2.fromOffset(190, 210), UDim2.fromOffset(42, 112))
+makePanelMovableAndCollapsible(right, "MINI MAP", UDim2.fromOffset(220, 220), UDim2.fromOffset(42, 112))
 
 -- CENTRAL: circular targeting HUD inspired by the supplied reference.
 local center = frame(gui, "CentralHUD", UDim2.fromOffset(330, 330), UDim2.new(0.5, -165, 0.5, -165), BLACK, 1)
@@ -576,7 +589,10 @@ local function removeMarker(player)
     if markers[player] then markers[player].Frame:Destroy() end
     markers[player] = nil
     removeRow(player)
-    if radarDots[player] then radarDots[player]:Destroy() end
+    if radarDots[player] then
+        radarDots[player].Dot:Destroy()
+        radarDots[player].Name:Destroy()
+    end
     radarDots[player] = nil
 end
 
@@ -653,17 +669,38 @@ mainBtn.MouseButton1Click:Connect(function()
 end)
 
 local function updateRadar(player, targetRoot, myRoot)
-    local dot = radarDots[player]
-    if not dot then
-        dot = frame(radar, "Dot_" .. player.UserId, UDim2.fromOffset(5, 5), UDim2.fromOffset(0, 0), RED, 0)
+    local item = radarDots[player]
+    if not item then
+        local dot = frame(miniMap, "PlayerDot_" .. player.UserId,
+            UDim2.fromOffset(6, 6), UDim2.fromOffset(0, 0), RED, 0)
         corner(dot, 1)
-        radarDots[player] = dot
+        local name = label(miniMap, "PlayerName_" .. player.UserId,
+            player.DisplayName, UDim2.fromOffset(66, 14), UDim2.fromOffset(0, 0),
+            8, WHITE, Enum.Font.GothamBold)
+        name.TextStrokeTransparency = 0.55
+        name.TextTruncate = Enum.TextTruncate.AtEnd
+        item = {Dot = dot, Name = name}
+        radarDots[player] = item
     end
+
     local relative = myRoot.CFrame:PointToObjectSpace(targetRoot.Position)
-    local scale = 0.45 / 100 -- radar range about 100 studs
-    local x = math.clamp(relative.X * scale, -0.43, 0.43)
-    local z = math.clamp(relative.Z * scale, -0.43, 0.43)
-    dot.Position = UDim2.new(0.5 + x, -2.5, 0.5 + z, -2.5)
+    local range = 200
+    local x = relative.X / range
+    local z = relative.Z / range
+    local magnitude = math.sqrt(x * x + z * z)
+    local maxRadius = 0.43
+    if magnitude > maxRadius then
+        x = x / magnitude * maxRadius
+        z = z / magnitude * maxRadius
+    end
+    local px = 0.5 + x
+    local py = 0.5 + z
+
+    item.Dot.Position = UDim2.new(px, -3, py, -3)
+    item.Name.Position = UDim2.new(px, 5, py, -8)
+    item.Name.Text = player.DisplayName
+    item.Dot.Visible = true
+    item.Name.Visible = true
 end
 
 RunService.RenderStepped:Connect(function()
@@ -706,9 +743,15 @@ RunService.RenderStepped:Connect(function()
         else
             marker.Frame.Visible = false
             if row then row.Distance.Text = "NO SIGNAL" end
-            if radarDots[player] then radarDots[player].Visible = false end
+            if radarDots[player] then
+                radarDots[player].Dot.Visible = false
+                radarDots[player].Name.Visible = false
+            end
         end
-        if radarDots[player] then radarDots[player].Visible = targetRoot ~= nil end
+        if radarDots[player] and targetRoot then
+            radarDots[player].Dot.Visible = true
+            radarDots[player].Name.Visible = true
+        end
     end
     playerCount.Text = "PLAYERS: " .. tostring(count)
     list.CanvasSize = UDim2.new(0, 0, 0, listLayout.AbsoluteContentSize.Y + 4)
