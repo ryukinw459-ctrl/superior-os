@@ -79,6 +79,33 @@ end
 addSideVignette("VignetteLeft", UDim2.new(0, 0, 0, 0), 0)
 addSideVignette("VignetteRight", UDim2.new(1, -260, 0, 0), 180)
 
+-- Soft horizontal fades close the top/bottom corners too.
+local function addHorizontalVignette(name, position, rotation)
+    local edge = Instance.new("Frame")
+    edge.Name = name
+    edge.Size = UDim2.new(1, 0, 0, 150)
+    edge.Position = position
+    edge.BackgroundColor3 = RED
+    edge.BackgroundTransparency = 0
+    edge.BorderSizePixel = 0
+    edge.Active = false
+    edge.ZIndex = 3
+    edge.Parent = gui
+
+    local gradient = Instance.new("UIGradient")
+    gradient.Rotation = rotation
+    gradient.Color = ColorSequence.new(RED, RED)
+    gradient.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.76),
+        NumberSequenceKeypoint.new(0.45, 0.90),
+        NumberSequenceKeypoint.new(1, 1)
+    })
+    gradient.Parent = edge
+end
+
+addHorizontalVignette("VignetteTop", UDim2.new(0, 0, 0, 0), 90)
+addHorizontalVignette("VignetteBottom", UDim2.new(0, 0, 1, -150), 270)
+
 local function corner(obj, scale)
     local c = Instance.new("UICorner")
     c.CornerRadius = UDim.new(scale or 0.04, 0)
@@ -331,6 +358,65 @@ end
 
 label(center, "TopReadout", "SPECTRUM  //  ACTIVE", UDim2.fromOffset(160, 18), UDim2.new(0.5, -80, 0, 34), 9, WHITE, Enum.Font.GothamBold)
 label(center, "BottomReadout", "ORBE LINK  •  LOCAL", UDim2.fromOffset(160, 18), UDim2.new(0.5, -80, 1, -50), 9, MUTED, Enum.Font.GothamMedium)
+
+-- IRON-STYLE GEOMETRIC LANGUAGE: square modules, angular brackets and triangle markers.
+local function hudShape(name, size, pos, rotation, color, transparency)
+    local shape = frame(center, name, size, pos, color or WHITE, transparency or 0.18)
+    shape.Rotation = rotation or 0
+    shape.Active = false
+    return shape
+end
+
+local function hudSquare(name, x, y, size, rotation)
+    local square = hudShape(name, UDim2.fromOffset(size, size),
+        UDim2.fromOffset(x, y), rotation or 0, BLACK, 1)
+    stroke(square, RED, 1, 0.12)
+    return square
+end
+
+hudSquare("ModuleTopLeft", 48, 82, 12, 0)
+hudSquare("ModuleTopRight", 270, 82, 12, 45)
+hudSquare("ModuleBottomLeft", 48, 236, 10, 45)
+hudSquare("ModuleBottomRight", 272, 236, 10, 0)
+
+for i, spec in ipairs({
+    {x = 76, y = 104, r = 0},
+    {x = 254, y = 104, r = 90},
+    {x = 76, y = 224, r = -90},
+    {x = 254, y = 224, r = 180}
+}) do
+    local bracket = frame(center, "AngularBracket_" .. i,
+        UDim2.fromOffset(20, 3), UDim2.fromOffset(spec.x, spec.y), WHITE, 0.12)
+    bracket.Rotation = spec.r
+    local stem = frame(center, "BracketStem_" .. i,
+        UDim2.fromOffset(3, 15), UDim2.fromOffset(spec.x, spec.y), RED, 0.08)
+    stem.Rotation = spec.r
+end
+
+for i, spec in ipairs({
+    {x = 158, y = 58, r = 0},
+    {x = 158, y = 260, r = 180},
+    {x = 58, y = 158, r = -90},
+    {x = 260, y = 158, r = 90}
+}) do
+    local tri = label(center, "DirectionTriangle_" .. i, "△",
+        UDim2.fromOffset(18, 18), UDim2.fromOffset(spec.x, spec.y),
+        15, RED, Enum.Font.GothamBold)
+    tri.Rotation = spec.r
+    tri.TextXAlignment = Enum.TextXAlignment.Center
+end
+
+for i = 0, 4 do
+    hudShape("TelemetryBarA_" .. i, UDim2.fromOffset(12, 2),
+        UDim2.fromOffset(26 + i * 15, 42), -18, i < 3 and RED or WHITE, 0.18)
+    hudShape("TelemetryBarB_" .. i, UDim2.fromOffset(12, 2),
+        UDim2.fromOffset(222 + i * 15, 286), -18, i < 2 and RED or WHITE, 0.25)
+end
+
+local coreTag = label(center, "CoreTag", "CORE // 01",
+    UDim2.fromOffset(70, 14), UDim2.new(0.5, -35, 0.5, 28),
+    8, MUTED, Enum.Font.GothamBold)
+coreTag.TextXAlignment = Enum.TextXAlignment.Center
 
 -- Main pilot control and vertical controls, placed low/right to avoid the center.
 local mainBtn = Instance.new("TextButton")
@@ -643,4 +729,4 @@ RunService.RenderStepped:Connect(function()
     end
 end)
 
-print("[SUPERIOR ORB V10] Red/white/black HUD, scanner and orb ready")
+print("[SUPERIOR ORB V17] Red/white/black HUD, scanner and orb ready")
