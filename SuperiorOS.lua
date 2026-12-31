@@ -1,4 +1,4 @@
--- [[ SUPERIOR ORB V10 - SUPERIOR SPIDER HUD / RED WHITE BLACK ]]
+-- [[ SUPERIOR ORB V18 - SUPERIOR SPIDER HUD / RED WHITE BLACK ]]
 -- Visual local HUD + player visibility markers + companion/pilot orb.
 -- Markers only appear for players on-screen with clear line of sight.
 
@@ -38,25 +38,27 @@ gui.IgnoreGuiInset = true
 gui.DisplayOrder = 25
 gui.Parent = PlayerGui
 
--- SOFT FULL-SCREEN RED VIGNETTE:
--- A very light red tint fills the whole screen; stronger edge fades create the vignette.
+-- SOFT FULL-SCREEN VIGNETTE: low-intensity tint plus continuous edge fades.
+-- Separate corner fades overlap the side and horizontal fades to prevent empty gaps.
 local screenTint = Instance.new("Frame")
 screenTint.Name = "VignetteScreenTint"
 screenTint.Size = UDim2.fromScale(1, 1)
 screenTint.Position = UDim2.fromScale(0, 0)
-screenTint.BackgroundColor3 = RED
-screenTint.BackgroundTransparency = 0.94
+screenTint.BackgroundColor3 = Color3.fromRGB(155, 18, 32)
+screenTint.BackgroundTransparency = 0.978
 screenTint.BorderSizePixel = 0
 screenTint.Active = false
 screenTint.ZIndex = 2
 screenTint.Parent = gui
 
-local function addSideVignette(name, position, rotation)
+local VIGNETTE_RED = Color3.fromRGB(175, 20, 38)
+
+local function addFade(name, size, position, rotation, transparencyPoints)
     local edge = Instance.new("Frame")
     edge.Name = name
-    edge.Size = UDim2.new(0, 260, 1, 0)
+    edge.Size = size
     edge.Position = position
-    edge.BackgroundColor3 = RED
+    edge.BackgroundColor3 = VIGNETTE_RED
     edge.BackgroundTransparency = 0
     edge.BorderSizePixel = 0
     edge.Active = false
@@ -65,46 +67,48 @@ local function addSideVignette(name, position, rotation)
 
     local gradient = Instance.new("UIGradient")
     gradient.Rotation = rotation
-    gradient.Color = ColorSequence.new(RED, RED)
-    gradient.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.58),
-        NumberSequenceKeypoint.new(0.30, 0.72),
-        NumberSequenceKeypoint.new(0.72, 0.90),
-        NumberSequenceKeypoint.new(1, 1)
-    })
+    gradient.Color = ColorSequence.new(VIGNETTE_RED, VIGNETTE_RED)
+    gradient.Transparency = NumberSequence.new(transparencyPoints)
     gradient.Parent = edge
     return edge
 end
 
-addSideVignette("VignetteLeft", UDim2.new(0, 0, 0, 0), 0)
-addSideVignette("VignetteRight", UDim2.new(1, -260, 0, 0), 180)
+local sideFade = {
+    NumberSequenceKeypoint.new(0, 0.78),
+    NumberSequenceKeypoint.new(0.35, 0.88),
+    NumberSequenceKeypoint.new(0.78, 0.97),
+    NumberSequenceKeypoint.new(1, 1)
+}
+local horizontalFade = {
+    NumberSequenceKeypoint.new(0, 0.84),
+    NumberSequenceKeypoint.new(0.42, 0.93),
+    NumberSequenceKeypoint.new(1, 1)
+}
+local cornerFade = {
+    NumberSequenceKeypoint.new(0, 0.80),
+    NumberSequenceKeypoint.new(0.45, 0.91),
+    NumberSequenceKeypoint.new(1, 1)
+}
 
--- Soft horizontal fades close the top/bottom corners too.
-local function addHorizontalVignette(name, position, rotation)
-    local edge = Instance.new("Frame")
-    edge.Name = name
-    edge.Size = UDim2.new(1, 0, 0, 150)
-    edge.Position = position
-    edge.BackgroundColor3 = RED
-    edge.BackgroundTransparency = 0
-    edge.BorderSizePixel = 0
-    edge.Active = false
-    edge.ZIndex = 3
-    edge.Parent = gui
+addFade("VignetteLeft", UDim2.new(0, 285, 1, 0),
+    UDim2.new(0, 0, 0, 0), 0, sideFade)
+addFade("VignetteRight", UDim2.new(0, 285, 1, 0),
+    UDim2.new(1, -285, 0, 0), 180, sideFade)
 
-    local gradient = Instance.new("UIGradient")
-    gradient.Rotation = rotation
-    gradient.Color = ColorSequence.new(RED, RED)
-    gradient.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.76),
-        NumberSequenceKeypoint.new(0.45, 0.90),
-        NumberSequenceKeypoint.new(1, 1)
-    })
-    gradient.Parent = edge
-end
+addFade("VignetteTop", UDim2.new(1, 0, 0, 180),
+    UDim2.new(0, 0, 0, 0), 90, horizontalFade)
+addFade("VignetteBottom", UDim2.new(1, 0, 0, 180),
+    UDim2.new(0, 0, 1, -180), 270, horizontalFade)
 
-addHorizontalVignette("VignetteTop", UDim2.new(0, 0, 0, 0), 90)
-addHorizontalVignette("VignetteBottom", UDim2.new(0, 0, 1, -150), 270)
+-- Diagonal corner coverage: closes the four small gaps where edge fades meet.
+addFade("VignetteCornerTL", UDim2.fromOffset(300, 190),
+    UDim2.fromOffset(0, 0), 45, cornerFade)
+addFade("VignetteCornerTR", UDim2.fromOffset(300, 190),
+    UDim2.new(1, -300, 0, 0), 135, cornerFade)
+addFade("VignetteCornerBL", UDim2.fromOffset(300, 190),
+    UDim2.new(0, 0, 1, -190), -45, cornerFade)
+addFade("VignetteCornerBR", UDim2.fromOffset(300, 190),
+    UDim2.new(1, -300, 1, -190), -135, cornerFade)
 
 local function corner(obj, scale)
     local c = Instance.new("UICorner")
