@@ -161,19 +161,19 @@ local function line(parent, name, size, pos, color, rotation, transparency)
 end
 
 -- LEFT: system + live player list.
-local left = frame(gui, "SystemPanel", UDim2.fromOffset(260, 260), UDim2.new(0, 18, 0.5, -130), PANEL, 0.18)
-corner(left, 0.025)
+local left = frame(gui, "SystemPanel", UDim2.fromOffset(205, 205), UDim2.new(0, 12, 0.5, -102), PANEL, 0.18)
+corner(left, 0.012)
 stroke(left, RED, 1.4, 0.12)
-label(left, "Brand", "SUPERIOR // ORB", UDim2.new(1, -24, 0, 32), UDim2.fromOffset(12, 8), 20, RED, Enum.Font.GothamBold)
-label(left, "SystemState", "SYSTEM ACTIVE  /  LOCAL SCAN", UDim2.new(1, -24, 0, 20), UDim2.fromOffset(13, 42), 10, WHITE)
-line(left, "Divider", UDim2.new(1, -24, 0, 1), UDim2.fromOffset(12, 68), RED, 0, 0.25)
-label(left, "ScanTitle", "PLAYER TRACKER", UDim2.new(1, -24, 0, 22), UDim2.fromOffset(13, 76), 12, WHITE, Enum.Font.GothamBold)
-local playerCount = label(left, "PlayerCount", "PLAYERS: 0", UDim2.new(1, -24, 0, 18), UDim2.fromOffset(13, 98), 10, MUTED)
+label(left, "Brand", "SUPERIOR // ORB", UDim2.new(1, -20, 0, 26), UDim2.fromOffset(10, 7), 16, RED, Enum.Font.GothamBold)
+label(left, "SystemState", "SYSTEM ACTIVE / LOCAL SCAN", UDim2.new(1, -20, 0, 16), UDim2.fromOffset(10, 34), 8, WHITE)
+line(left, "Divider", UDim2.new(1, -20, 0, 1), UDim2.fromOffset(10, 55), RED, 0, 0.25)
+label(left, "ScanTitle", "PLAYER TRACKER", UDim2.new(1, -20, 0, 18), UDim2.fromOffset(10, 62), 10, WHITE, Enum.Font.GothamBold)
+local playerCount = label(left, "PlayerCount", "PLAYERS: 0", UDim2.new(1, -20, 0, 15), UDim2.fromOffset(10, 81), 8, MUTED)
 
 local list = Instance.new("ScrollingFrame")
 list.Name = "PlayerList"
-list.Size = UDim2.new(1, -20, 1, -130)
-list.Position = UDim2.fromOffset(10, 122)
+list.Size = UDim2.new(1, -16, 1, -108)
+list.Position = UDim2.fromOffset(8, 101)
 list.BackgroundTransparency = 1
 list.BorderSizePixel = 0
 list.ScrollBarThickness = 2
@@ -181,19 +181,19 @@ list.ScrollBarImageColor3 = RED
 list.CanvasSize = UDim2.new()
 list.Parent = left
 local listLayout = Instance.new("UIListLayout")
-listLayout.Padding = UDim.new(0, 5)
+listLayout.Padding = UDim.new(0, 3)
 listLayout.SortOrder = Enum.SortOrder.LayoutOrder
 listLayout.Parent = list
 
 local rows = {}
 local function makeRow(player)
     if rows[player] then return end
-    local row = frame(list, "P_" .. player.UserId, UDim2.new(1, -4, 0, 34), UDim2.new(), BLACK, 0.12)
+    local row = frame(list, "P_" .. player.UserId, UDim2.new(1, -4, 0, 27), UDim2.new(), BLACK, 0.12)
     corner(row, 0.08)
-    local edge = frame(row, "Edge", UDim2.new(0, 3, 1, -8), UDim2.fromOffset(4, 4), RED, 0)
+    local edge = frame(row, "Edge", UDim2.new(0, 3, 1, -6), UDim2.fromOffset(4, 3), RED, 0)
     corner(edge, 1)
-    local nm = label(row, "Name", player.DisplayName, UDim2.new(0.58, -8, 1, 0), UDim2.fromOffset(13, 0), 11, WHITE, Enum.Font.GothamBold)
-    local dist = label(row, "Distance", "--", UDim2.new(0.38, -5, 1, 0), UDim2.new(0.62, 0, 0, 0), 10, RED)
+    local nm = label(row, "Name", player.DisplayName, UDim2.new(0.58, -8, 1, 0), UDim2.fromOffset(11, 0), 9, WHITE, Enum.Font.GothamBold)
+    local dist = label(row, "Distance", "--", UDim2.new(0.38, -5, 1, 0), UDim2.new(0.62, 0, 0, 0), 8, RED)
     rows[player] = {Frame = row, Name = nm, Distance = dist}
 end
 
@@ -319,7 +319,7 @@ local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, co
     end)
 end
 
-makePanelMovableAndCollapsible(left, "PLAYER TRACKER", UDim2.fromOffset(260, 260), UDim2.fromOffset(42, 112))
+makePanelMovableAndCollapsible(left, "PLAYER TRACKER", UDim2.fromOffset(205, 205), UDim2.fromOffset(42, 112))
 makePanelMovableAndCollapsible(right, "MINI MAP", UDim2.fromOffset(220, 220), UDim2.fromOffset(42, 112))
 
 -- CENTRAL: circular targeting HUD inspired by the supplied reference.
