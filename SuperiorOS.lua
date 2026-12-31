@@ -1,4 +1,4 @@
--- [[ SUPERIOR ORB V27 - OCTAVIUS CORE / RED WHITE BLACK ]]
+-- [[ SUPERIOR ORB V29 - OCTAVIUS DYNAMIC GEOMETRIC COMMAND SYSTEM ]]
 -- Visual local HUD + player visibility markers + companion/pilot orb.
 -- Markers only appear for players on-screen with clear line of sight.
 
@@ -7,6 +7,7 @@ if not game:IsLoaded() then game.Loaded:Wait() end
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local UserInputService = game:GetService("UserInputService")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
@@ -14,6 +15,7 @@ local controlandoBolinha = false
 local bolinha, velocityMotor
 local velocidadeVoo = 45
 local direcaoVertical = 0
+local botoesTravados = true
 
 local RED = Color3.fromRGB(235, 35, 55)
 local RED_DARK = Color3.fromRGB(105, 15, 25)
@@ -289,6 +291,7 @@ local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, co
     local startPosition
 
     header.InputBegan:Connect(function(input)
+        if botoesTravados then return end
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
@@ -310,7 +313,7 @@ local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, co
     end)
 
     UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input == dragInput or input.UserInputType == Enum.UserInputType.Touch) then
+        if dragging and not botoesTravados and (input == dragInput or input.UserInputType == Enum.UserInputType.Touch) then
             local delta = input.Position - dragStart
             panel.Position = UDim2.new(
                 startPosition.X.Scale, startPosition.X.Offset + delta.X,
@@ -561,8 +564,6 @@ mainBtn.Parent = gui
 corner(mainBtn, 1); stroke(mainBtn, RED, 2, 0.05)
 
 -- Os botões começam bloqueados. O utilizador ativa MOVE para os reposicionar.
-local UserInputService = game:GetService("UserInputService")
-local botoesTravados = true
 
 local function tornarMovel(button)
     local dragging = false
@@ -665,9 +666,45 @@ end
 
 lockBtn.Activated:Connect(function()
     botoesTravados = not botoesTravados
+    telemetryLocked = botoesTravados
+    refreshTelemetryLock()
     refreshLockButton()
 end)
 refreshLockButton()
+
+-- Global drag helper: every movable module obeys the same LOCK / MOVE switch.
+local function makeObjectDraggable(object, handle)
+    handle = handle or object
+    handle.Active = true
+    local dragging, dragInput = false, nil
+    local dragStart, startPosition
+    handle.InputBegan:Connect(function(input)
+        if botoesTravados then return end
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPosition = object.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end)
+    handle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and not botoesTravados and (input == dragInput or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            object.Position = UDim2.new(startPosition.X.Scale, startPosition.X.Offset + delta.X,
+                startPosition.Y.Scale, startPosition.Y.Offset + delta.Y)
+        end
+    end)
+end
+
+-- The lock control itself can be repositioned while MOVE is active.
+makeObjectDraggable(lockBtn)
 
 -- ORB SPEED SLIDER: arraste o marcador para ajustar a velocidade de voo.
 local speedPanel = frame(gui, "OrbSpeedPanel", UDim2.fromOffset(184, 42),
@@ -676,6 +713,7 @@ corner(speedPanel, 0.18)
 stroke(speedPanel, RED, 1.1, 0.18)
 local speedTitle = label(speedPanel, "OrbSpeedTitle", "ORBE SPEED  //  45",
     UDim2.new(1, -12, 0, 15), UDim2.fromOffset(8, 2), 9, WHITE, Enum.Font.GothamBold)
+makeObjectDraggable(speedPanel, speedTitle)
 local speedTrack = frame(speedPanel, "SpeedTrack", UDim2.new(1, -24, 0, 5),
     UDim2.fromOffset(12, 27), MUTED, 0.25)
 corner(speedTrack, 1)
@@ -886,6 +924,8 @@ local awarenessPanel = frame(gui, "AwarenessCorePanel", UDim2.fromOffset(190, 11
 stroke(awarenessPanel, RED, 1, 0.28)
 corner(awarenessPanel, 0.08)
 label(awarenessPanel, "AwarenessTitle", "SUPERIOR // AWARENESS", UDim2.new(1, -12, 0, 18), UDim2.fromOffset(7, 5), 9, WHITE, Enum.Font.GothamBold)
+local awarenessDragHandle = awarenessPanel:FindFirstChild("AwarenessTitle")
+if awarenessDragHandle then makeObjectDraggable(awarenessPanel, awarenessDragHandle) end
 local awarenessStatus = label(awarenessPanel, "AwarenessStatus", "ENVIRONMENT // INITIALIZING", UDim2.new(1, -12, 0, 16), UDim2.fromOffset(7, 25), 8, MUTED)
 local memoryStatus = label(awarenessPanel, "MemoryStatus", "MEMORY // 0 CHECKPOINTS", UDim2.new(1, -12, 0, 16), UDim2.fromOffset(7, 42), 8, MUTED)
 local profileStatus = label(awarenessPanel, "ProfileStatus", "PROFILE // STANDARD", UDim2.new(1, -12, 0, 16), UDim2.fromOffset(7, 59), 8, WHITE)
@@ -965,6 +1005,7 @@ hudToggle.ZIndex = 100
 hudToggle.Parent = gui
 corner(hudToggle, 0.2)
 stroke(hudToggle, RED, 1.2, 0.12)
+makeObjectDraggable(hudToggle)
 hudToggle.Activated:Connect(function()
     hudHidden = not hudHidden
     if hudHidden then
@@ -1026,6 +1067,23 @@ radialCore.Parent = radialMenu
 corner(radialCore, 1)
 stroke(radialCore, RED, 2.2, 0.05)
 
+local radialDragHandle = Instance.new("TextButton")
+radialDragHandle.Name = "RadialMenuDragHandle"
+radialDragHandle.Size = UDim2.fromOffset(104, 20)
+radialDragHandle.AnchorPoint = Vector2.new(0.5, 0.5)
+radialDragHandle.Position = UDim2.new(0.5, 0, 0, 10)
+radialDragHandle.BackgroundColor3 = BLACK
+radialDragHandle.BackgroundTransparency = 0.18
+radialDragHandle.Text = "COMMAND // MOVE"
+radialDragHandle.TextColor3 = WHITE
+radialDragHandle.TextSize = 8
+radialDragHandle.Font = Enum.Font.GothamBold
+radialDragHandle.ZIndex = 85
+radialDragHandle.Parent = radialMenu
+corner(radialDragHandle, 0.35)
+stroke(radialDragHandle, RED, 1, 0.15)
+makeObjectDraggable(radialMenu, radialDragHandle)
+
 local radialLauncher = Instance.new("TextButton")
 radialLauncher.Name = "RadialMenuLauncher"
 radialLauncher.Size = UDim2.fromOffset(48, 48)
@@ -1044,11 +1102,21 @@ stroke(radialLauncher, RED, 2, 0.08)
 
 local radialItems = {
     {name = "PILOT", action = function() mainBtn:Activate() end},
-    {name = "RADAR", action = function() right.Visible = not right.Visible end},
-    {name = "TRACK", action = function() left.Visible = not left.Visible end},
-    {name = "DATA", action = function() infoPanel.Visible = not infoPanel.Visible end},
-    {name = "CORE", action = function() awarenessPanel.Visible = not awarenessPanel.Visible end},
-    {name = "TRACE", action = function() traceButton:Activate() end},
+    {name = "RADAR", action = function()
+        right.Visible = true
+        awarenessStatus.Text = "LOCATION // RADAR ACTIVE"
+    end},
+    {name = "TRACK", action = function() left.Visible = true end},
+    {name = "DATA", action = function() infoPanel.Visible = true end},
+    {name = "CORE", action = function() awarenessPanel.Visible = true end},
+    {name = "TRACE", action = function()
+        awarenessPanel.Visible = true
+        ghostTraceEnabled = true
+        traceButton.Text = "TRACE ON"
+        for _, dot in ipairs(ghostDots) do dot.Visible = true end
+        awarenessStatus.Text = "TRACE // ACTIVE"
+        awarenessStatus.TextColor3 = RED
+    end},
 }
 
 for index, item in ipairs(radialItems) do
@@ -1068,8 +1136,39 @@ for index, item in ipairs(radialItems) do
     node.Font = Enum.Font.GothamBold
     node.ZIndex = 84
     node.Parent = radialMenu
-    corner(node, 0.35)
-    stroke(node, RED, 1.6, 0.12)
+    -- Each command receives a distinct geometric silhouette, all in the HUD palette.
+    local shapes = {
+        {radius = 1, rotation = 0, stroke = 2.0},       -- PILOT: circle
+        {radius = 0.12, rotation = 0, stroke = 1.8},    -- RADAR: square
+        {radius = 0.48, rotation = 0, stroke = 1.5},    -- TRACK: rounded capsule
+        {radius = 0.08, rotation = 0, stroke = 1.7},    -- DATA: technical square
+        {radius = 0.28, rotation = 0, stroke = 2.1},   -- CORE: rounded core
+        {radius = 1, rotation = 0, stroke = 1.8},      -- TRACE: circular pulse
+    }
+    local shape = shapes[index]
+    corner(node, shape.radius)
+    node.Rotation = shape.rotation
+    local nodeStroke = stroke(node, index == 5 and WHITE or RED, shape.stroke, 0.10)
+    if index == 2 then
+        node.Text = "◇
+RADAR"
+    elseif index == 3 then
+        node.Text = "▱
+TRACK"
+    elseif index == 4 then
+        node.Text = "▦
+DATA"
+    elseif index == 5 then
+        node.Text = "⬡
+CORE"
+    elseif index == 6 then
+        node.Text = "◎
+TRACE"
+    else
+        node.Text = "●
+PILOT"
+    end
+    node.TextSize = 9
     node.Activated:Connect(item.action)
 end
 
@@ -1111,7 +1210,7 @@ RunService.RenderStepped:Connect(function(dt)
     -- Keep a short local movement history for the optional on-screen ghost trace.
     if os.clock() - lastCheckpoint >= 0.22 then
         lastCheckpoint = os.clock()
-        table.insert(movementHistory, myRoot.Position)
+        table.insert(movementHistory, observerPosition)
         if #movementHistory > 12 then table.remove(movementHistory, 1) end
     end
     if ghostTraceEnabled then
@@ -1130,8 +1229,8 @@ RunService.RenderStepped:Connect(function(dt)
 
     trackerAccumulator += dt
     telemetryAccumulator += dt
-    if trackerAccumulator >= 0.25 then
-        trackerAccumulator %= 0.25
+    if trackerAccumulator >= 0.12 then
+        trackerAccumulator %= 0.12
         local count = 0
         local visibleCount = 0
         local nearestPlayer, nearestRoot, nearestHum, nearestDistance
@@ -1248,4 +1347,4 @@ RunService.RenderStepped:Connect(function(dt)
     end
 end)
 
-print("[SUPERIOR ORB V28] Octavius Core + red/white/black radial command menu ready")
+print("[SUPERIOR ORB V29] Dynamic radar, geometric radial menu, global MOVE/LOCK and active TRACE ready")
