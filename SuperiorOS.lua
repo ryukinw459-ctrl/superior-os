@@ -1,4 +1,4 @@
--- [[ SUPERIOR ORB V18 - SUPERIOR SPIDER HUD / RED WHITE BLACK ]]
+-- [[ SUPERIOR ORB V27 - OCTAVIUS CORE / RED WHITE BLACK ]]
 -- Visual local HUD + player visibility markers + companion/pilot orb.
 -- Markers only appear for players on-screen with clear line of sight.
 
@@ -233,6 +233,7 @@ stroke(mapCenter, RED, 1.2, 0)
 local mapRangeLabel = label(right, "MapRange", "RANGE 200 ST", UDim2.new(1, -20, 0, 14),
     UDim2.new(0, 10, 1, -19), 8, MUTED, Enum.Font.GothamMedium)
 local radarDots = {}
+local RADAR_NAME_LIMIT = 4
 
 -- Both side panels can be dragged by their top strip and collapsed into slim tabs.
 local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, collapsedSize)
@@ -842,7 +843,7 @@ mainBtn.MouseButton1Click:Connect(function()
     end
 end)
 
-local function updateRadar(player, targetRoot, myRoot)
+local function updateRadar(player, targetRoot, observerCFrame)
     local item = radarDots[player]
     if not item then
         local dot = frame(miniMap, "PlayerDot_" .. player.UserId,
@@ -853,11 +854,11 @@ local function updateRadar(player, targetRoot, myRoot)
             8, WHITE, Enum.Font.GothamBold)
         name.TextStrokeTransparency = 0.55
         name.TextTruncate = Enum.TextTruncate.AtEnd
-        item = {Dot = dot, Name = name}
+        item = {Dot = dot, Name = name, Distance = math.huge}
         radarDots[player] = item
     end
 
-    local relative = myRoot.CFrame:PointToObjectSpace(targetRoot.Position)
+    local relative = observerCFrame:PointToObjectSpace(targetRoot.Position)
     local range = 200
     local x = relative.X / range
     local z = relative.Z / range
@@ -870,6 +871,7 @@ local function updateRadar(player, targetRoot, myRoot)
     local px = 0.5 + x
     local py = 0.5 + z
 
+    item.Distance = (targetRoot.Position - observerCFrame.Position).Magnitude
     item.Dot.Position = UDim2.new(px, -3, py, -3)
     item.Name.Position = UDim2.new(px, 5, py, -8)
     item.Name.Text = player.DisplayName
@@ -877,7 +879,213 @@ local function updateRadar(player, targetRoot, myRoot)
     item.Name.Visible = true
 end
 
+
+-- [[ V27: AWARENESS CORE / LOCAL MEMORY / GHOST TRACE / HUD PROFILES ]]
+local awarenessPanel = frame(gui, "AwarenessCorePanel", UDim2.fromOffset(190, 118),
+    UDim2.new(0, 10, 0.5, 120), PANEL, 0.18)
+stroke(awarenessPanel, RED, 1, 0.28)
+corner(awarenessPanel, 0.08)
+label(awarenessPanel, "AwarenessTitle", "SUPERIOR // AWARENESS", UDim2.new(1, -12, 0, 18), UDim2.fromOffset(7, 5), 9, WHITE, Enum.Font.GothamBold)
+local awarenessStatus = label(awarenessPanel, "AwarenessStatus", "ENVIRONMENT // INITIALIZING", UDim2.new(1, -12, 0, 16), UDim2.fromOffset(7, 25), 8, MUTED)
+local memoryStatus = label(awarenessPanel, "MemoryStatus", "MEMORY // 0 CHECKPOINTS", UDim2.new(1, -12, 0, 16), UDim2.fromOffset(7, 42), 8, MUTED)
+local profileStatus = label(awarenessPanel, "ProfileStatus", "PROFILE // STANDARD", UDim2.new(1, -12, 0, 16), UDim2.fromOffset(7, 59), 8, WHITE)
+local function coreButton(name, text, x, width)
+    local b = Instance.new("TextButton")
+    b.Name = name; b.Size = UDim2.fromOffset(width, 25); b.Position = UDim2.fromOffset(x, 86)
+    b.BackgroundColor3 = BLACK; b.BackgroundTransparency = 0.12; b.BorderSizePixel = 0
+    b.Text = text; b.TextColor3 = WHITE; b.TextSize = 8; b.Font = Enum.Font.GothamBold
+    b.Parent = awarenessPanel; corner(b, 0.18); stroke(b, RED, 1, 0.3)
+    return b
+end
+local memoryButton = coreButton("SaveCheckpoint", "SAVE POS", 7, 55)
+local profileButton = coreButton("CycleProfile", "PROFILE", 67, 55)
+local traceButton = coreButton("GhostTraceToggle", "TRACE OFF", 127, 55)
+local checkpoints = {}
+local profileNames = {"STANDARD", "EXPLORER", "COMPACT"}
+local profileIndex = 1
+local ghostTraceEnabled = false
+local ghostDots = {}
+local movementHistory = {}
+local lastCheckpoint = 0
+local visibleNow = {}
+local function updateProfile()
+    local name = profileNames[profileIndex]
+    profileStatus.Text = "PROFILE // " .. name
+    if name == "COMPACT" then
+        awarenessPanel.Size = UDim2.fromOffset(190, 96)
+        memoryButton.Visible = false
+        profileButton.Position = UDim2.fromOffset(37, 68)
+        traceButton.Position = UDim2.fromOffset(98, 68)
+    else
+        awarenessPanel.Size = UDim2.fromOffset(190, 118)
+        memoryButton.Visible = true
+        profileButton.Position = UDim2.fromOffset(67, 86)
+        traceButton.Position = UDim2.fromOffset(127, 86)
+    end
+end
+memoryButton.Activated:Connect(function()
+    local ch = LocalPlayer.Character
+    local root = ch and ch:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    table.insert(checkpoints, {Position = root.Position, Time = os.clock()})
+    if #checkpoints > 20 then table.remove(checkpoints, 1) end
+    memoryStatus.Text = "MEMORY // " .. tostring(#checkpoints) .. " CHECKPOINTS"
+end)
+profileButton.Activated:Connect(function()
+    profileIndex = profileIndex % #profileNames + 1
+    updateProfile()
+end)
+traceButton.Activated:Connect(function()
+    ghostTraceEnabled = not ghostTraceEnabled
+    traceButton.Text = ghostTraceEnabled and "TRACE ON" or "TRACE OFF"
+    for _, dot in ipairs(ghostDots) do dot.Visible = ghostTraceEnabled end
+end)
+for i = 1, 12 do
+    local dot = frame(gui, "GhostTraceDot" .. i, UDim2.fromOffset(5, 5), UDim2.fromOffset(0, 0), RED, 0.12)
+    corner(dot, 1); dot.Visible = false; dot.ZIndex = 30
+    ghostDots[i] = dot
+end
+updateProfile()
+
+-- Global HUD visibility switch: one compact control remains available to reopen it.
+local hudHidden = false
+local savedHudVisibility = {}
+local hudToggle = Instance.new("TextButton")
+hudToggle.Name = "HudVisibilityToggle"
+hudToggle.Size = UDim2.fromOffset(54, 28)
+hudToggle.Position = UDim2.new(1, -64, 0, 76)
+hudToggle.BackgroundColor3 = BLACK
+hudToggle.BackgroundTransparency = 0.12
+hudToggle.BorderSizePixel = 0
+hudToggle.Text = "HIDE"
+hudToggle.TextColor3 = WHITE
+hudToggle.TextSize = 10
+hudToggle.Font = Enum.Font.GothamBold
+hudToggle.ZIndex = 100
+hudToggle.Parent = gui
+corner(hudToggle, 0.2)
+stroke(hudToggle, RED, 1.2, 0.12)
+hudToggle.Activated:Connect(function()
+    hudHidden = not hudHidden
+    if hudHidden then
+        table.clear(savedHudVisibility)
+        for _, child in ipairs(gui:GetChildren()) do
+            if child:IsA("GuiObject") and child ~= hudToggle then
+                savedHudVisibility[child] = child.Visible
+                child.Visible = false
+            end
+        end
+    else
+        for child, wasVisible in pairs(savedHudVisibility) do
+            if child and child.Parent == gui then child.Visible = wasVisible end
+        end
+        table.clear(savedHudVisibility)
+    end
+    hudToggle.Text = hudHidden and "SHOW" or "HIDE"
+end)
+
+
+-- SUPERIOR ORB // RADIAL COMMAND MENU (mobile-first, existing red/white/black theme)
+local radialOpen = true
+local radialMenu = Instance.new("Frame")
+radialMenu.Name = "SuperiorRadialMainMenu"
+radialMenu.Size = UDim2.fromOffset(292, 292)
+radialMenu.AnchorPoint = Vector2.new(0.5, 0.5)
+radialMenu.Position = UDim2.fromScale(0.5, 0.5)
+radialMenu.BackgroundTransparency = 1
+radialMenu.ZIndex = 80
+radialMenu.Parent = gui
+
+local radialRing = Instance.new("Frame")
+radialRing.Name = "RadialEnergyRing"
+radialRing.Size = UDim2.fromOffset(238, 238)
+radialRing.AnchorPoint = Vector2.new(0.5, 0.5)
+radialRing.Position = UDim2.fromScale(0.5, 0.5)
+radialRing.BackgroundColor3 = BLACK
+radialRing.BackgroundTransparency = 0.52
+radialRing.BorderSizePixel = 0
+radialRing.ZIndex = 80
+radialRing.Parent = radialMenu
+corner(radialRing, 1)
+stroke(radialRing, RED, 2, 0.18)
+
+local radialCore = Instance.new("TextButton")
+radialCore.Name = "RadialCoreToggle"
+radialCore.Size = UDim2.fromOffset(82, 82)
+radialCore.AnchorPoint = Vector2.new(0.5, 0.5)
+radialCore.Position = UDim2.fromScale(0.5, 0.5)
+radialCore.BackgroundColor3 = BLACK
+radialCore.BackgroundTransparency = 0.08
+radialCore.BorderSizePixel = 0
+radialCore.Text = "SUPERIOR\nORB"
+radialCore.TextColor3 = WHITE
+radialCore.TextSize = 11
+radialCore.Font = Enum.Font.GothamBold
+radialCore.ZIndex = 83
+radialCore.Parent = radialMenu
+corner(radialCore, 1)
+stroke(radialCore, RED, 2.2, 0.05)
+
+local radialLauncher = Instance.new("TextButton")
+radialLauncher.Name = "RadialMenuLauncher"
+radialLauncher.Size = UDim2.fromOffset(48, 48)
+radialLauncher.Position = UDim2.new(0, 14, 1, -70)
+radialLauncher.BackgroundColor3 = BLACK
+radialLauncher.BackgroundTransparency = 0.12
+radialLauncher.BorderSizePixel = 0
+radialLauncher.Text = "ORB"
+radialLauncher.TextColor3 = RED
+radialLauncher.TextSize = 11
+radialLauncher.Font = Enum.Font.GothamBold
+radialLauncher.ZIndex = 101
+radialLauncher.Parent = gui
+corner(radialLauncher, 1)
+stroke(radialLauncher, RED, 2, 0.08)
+
+local radialItems = {
+    {name = "PILOT", action = function() mainBtn:Activate() end},
+    {name = "RADAR", action = function() right.Visible = not right.Visible end},
+    {name = "TRACK", action = function() left.Visible = not left.Visible end},
+    {name = "DATA", action = function() infoPanel.Visible = not infoPanel.Visible end},
+    {name = "CORE", action = function() awarenessPanel.Visible = not awarenessPanel.Visible end},
+    {name = "TRACE", action = function() traceButton:Activate() end},
+}
+
+for index, item in ipairs(radialItems) do
+    local angle = math.rad(-90 + (index - 1) * 60)
+    local radius = 108
+    local node = Instance.new("TextButton")
+    node.Name = "RadialNode_" .. item.name
+    node.Size = UDim2.fromOffset(70, 42)
+    node.AnchorPoint = Vector2.new(0.5, 0.5)
+    node.Position = UDim2.new(0.5, math.cos(angle) * radius, 0.5, math.sin(angle) * radius)
+    node.BackgroundColor3 = BLACK
+    node.BackgroundTransparency = 0.08
+    node.BorderSizePixel = 0
+    node.Text = item.name
+    node.TextColor3 = WHITE
+    node.TextSize = 10
+    node.Font = Enum.Font.GothamBold
+    node.ZIndex = 84
+    node.Parent = radialMenu
+    corner(node, 0.35)
+    stroke(node, RED, 1.6, 0.12)
+    node.Activated:Connect(item.action)
+end
+
+radialCore.Activated:Connect(function()
+    radialOpen = false
+    radialMenu.Visible = false
+end)
+radialLauncher.Activated:Connect(function()
+    radialOpen = not radialOpen
+    radialMenu.Visible = radialOpen
+end)
+
 local fpsSmoothed = 60
+local trackerAccumulator = 0
+local telemetryAccumulator = 0
+local cachedPingText = "--"
 RunService.RenderStepped:Connect(function(dt)
     if dt and dt > 0 then fpsSmoothed = fpsSmoothed * 0.9 + (1 / dt) * 0.1 end
     scanSweep.Rotation = (os.clock() * 95) % 360
@@ -894,70 +1102,131 @@ RunService.RenderStepped:Connect(function(dt)
     local myRoot = char and char:FindFirstChild("HumanoidRootPart")
     if not camera or not myRoot then return end
 
-    local count = 0
-    local nearestPlayer, nearestRoot, nearestHum, nearestDistance
-    for player, marker in pairs(markers) do
-        local targetChar = player.Character
-        local targetRoot = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
-        local hum = targetChar and targetChar:FindFirstChildOfClass("Humanoid")
-        local row = rows[player]
+    -- V27.1: radar and proximity use the active observer (orb while piloting).
+    -- Character root remains available for character-only visuals and orb follow behavior.
+    local observerCFrame = (controlandoBolinha and bolinha and bolinha.Parent)
+        and bolinha.CFrame or myRoot.CFrame
+    local observerPosition = observerCFrame.Position
 
-        if targetRoot and hum and hum.Health > 0 then
-            count += 1
-            local dist = (targetRoot.Position - myRoot.Position).Magnitude
-            if not nearestDistance or dist < nearestDistance then
-                nearestPlayer, nearestRoot, nearestHum, nearestDistance = player, targetRoot, hum, dist
-            end
-            if row then
-                row.Distance.Text = string.format("%d st", math.floor(dist + 0.5))
-            end
-
-            local screenPos, onScreen = camera:WorldToViewportPoint(targetRoot.Position + Vector3.new(0, 3, 0))
-            local visible = onScreen and screenPos.Z > 0 and clearSight(targetChar, targetRoot)
-            marker.Frame.Visible = visible
-            if visible then
-                marker.Frame.Position = UDim2.fromOffset(screenPos.X - 58, screenPos.Y - 31)
-                marker.Name.Text = player.DisplayName
-                marker.Distance.Text = string.format("%d studs", math.floor(dist + 0.5))
-            end
-            updateRadar(player, targetRoot, myRoot)
-        else
-            marker.Frame.Visible = false
-            if row then row.Distance.Text = "NO SIGNAL" end
-            if radarDots[player] then
-                radarDots[player].Dot.Visible = false
-                radarDots[player].Name.Visible = false
-            end
-        end
-        if radarDots[player] and targetRoot then
-            radarDots[player].Dot.Visible = true
-            radarDots[player].Name.Visible = true
-        end
+    -- Keep a short local movement history for the optional on-screen ghost trace.
+    if os.clock() - lastCheckpoint >= 0.22 then
+        lastCheckpoint = os.clock()
+        table.insert(movementHistory, myRoot.Position)
+        if #movementHistory > 12 then table.remove(movementHistory, 1) end
     end
-    playerCount.Text = "PLAYERS: " .. tostring(count)
-    list.CanvasSize = UDim2.new(0, 0, 0, listLayout.AbsoluteContentSize.Y + 4)
-    if nearestPlayer and nearestRoot and nearestHum then
-        local speed = nearestRoot.AssemblyLinearVelocity.Magnitude
-        local direction = compassDirection(myRoot.Position, nearestRoot.Position)
-        compassReadout.Text = "THREAT COMPASS  //  " .. direction
-        analysisReadout.Text = string.format("ANALYSIS  //  %s  %d%%", string.sub(nearestPlayer.DisplayName, 1, 10), math.floor((nearestHum.Health / math.max(nearestHum.MaxHealth, 1)) * 100 + 0.5))
-        motionReadout.Text = string.format("MOTION  //  %.1f ST/S", speed)
-        friendReadout.Text = isFriend(nearestPlayer) and "FRIEND LINK  //  FRIEND" or "FRIEND LINK  //  NOT FRIEND"
-        friendReadout.TextColor3 = isFriend(nearestPlayer) and WHITE or RED
+    if ghostTraceEnabled then
+        for i, dot in ipairs(ghostDots) do
+            local pos = movementHistory[i]
+            if pos then
+                local projected, onScreen = camera:WorldToViewportPoint(pos + Vector3.new(0, 1.5, 0))
+                dot.Visible = onScreen and projected.Z > 0
+                if dot.Visible then dot.Position = UDim2.fromOffset(projected.X - 2, projected.Y - 2) end
+                dot.BackgroundTransparency = 0.15 + (i / 12) * 0.7
+            else dot.Visible = false end
+        end
     else
-        compassReadout.Text = "THREAT COMPASS  //  NO CONTACT"
-        analysisReadout.Text = "ANALYSIS  //  --"
-        motionReadout.Text = "MOTION  //  --"
-        friendReadout.Text = "FRIEND LINK  //  NO CONTACT"
-        friendReadout.TextColor3 = MUTED
+        for _, dot in ipairs(ghostDots) do dot.Visible = false end
     end
-    local pingText = "--"
-    pcall(function()
-        local stats = game:GetService("Stats")
-        local item = stats.Network.ServerStatsItem["Data Ping"]
-        if item then pingText = tostring(math.floor(item:GetValue())) .. " ms" end
-    end)
-    diagnosticsReadout.Text = string.format("DIAGNOSTICS  //  FPS %d  |  PING %s  |  SCAN ACTIVE", math.floor(fpsSmoothed + 0.5), pingText)
+
+    trackerAccumulator += dt
+    telemetryAccumulator += dt
+    if trackerAccumulator >= 0.25 then
+        trackerAccumulator %= 0.25
+        local count = 0
+        local visibleCount = 0
+        local nearestPlayer, nearestRoot, nearestHum, nearestDistance
+        for player, marker in pairs(markers) do
+            local targetChar = player.Character
+            local targetRoot = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
+            local hum = targetChar and targetChar:FindFirstChildOfClass("Humanoid")
+            local row = rows[player]
+
+            if targetRoot and hum and hum.Health > 0 then
+                count += 1
+                local dist = (targetRoot.Position - observerPosition).Magnitude
+                if not nearestDistance or dist < nearestDistance then
+                    nearestPlayer, nearestRoot, nearestHum, nearestDistance = player, targetRoot, hum, dist
+                end
+                if row then
+                    row.Distance.Text = string.format("%d st", math.floor(dist + 0.5))
+                end
+
+                local screenPos, onScreen = camera:WorldToViewportPoint(targetRoot.Position + Vector3.new(0, 3, 0))
+                local visible = onScreen and screenPos.Z > 0 and clearSight(targetChar, targetRoot)
+                marker.Frame.Visible = visible
+                if visible then
+                    visibleCount += 1
+                    if not visibleNow[player] then
+                        awarenessStatus.Text = "ENVIRONMENT // NEW CONTACT"
+                        awarenessStatus.TextColor3 = RED
+                    end
+                    visibleNow[player] = true
+                    marker.Frame.Position = UDim2.fromOffset(screenPos.X - 58, screenPos.Y - 31)
+                    marker.Name.Text = player.DisplayName
+                    marker.Distance.Text = string.format("%d studs", math.floor(dist + 0.5))
+                else
+                    visibleNow[player] = nil
+                end
+                updateRadar(player, targetRoot, observerCFrame)
+            else
+                marker.Frame.Visible = false
+                visibleNow[player] = nil
+                if row then row.Distance.Text = "NO SIGNAL" end
+                if radarDots[player] then
+                    radarDots[player].Dot.Visible = false
+                    radarDots[player].Name.Visible = false
+                end
+            end
+        end
+        -- Keep every radar dot, but show only the four closest labels to prevent overlap.
+        local rankedRadar = {}
+        for player, item in pairs(radarDots) do
+            if item.Dot.Visible then
+                table.insert(rankedRadar, {Player = player, Item = item, Distance = item.Distance})
+            end
+        end
+        table.sort(rankedRadar, function(a, b) return a.Distance < b.Distance end)
+        for index, entry in ipairs(rankedRadar) do
+            entry.Item.Name.Visible = index <= RADAR_NAME_LIMIT
+        end
+        if visibleCount == 0 then
+            awarenessStatus.Text = "ENVIRONMENT // CLEAR"
+            awarenessStatus.TextColor3 = MUTED
+        else
+            awarenessStatus.Text = "VISIBLE CONTACTS // " .. tostring(visibleCount)
+            awarenessStatus.TextColor3 = RED
+        end
+        playerCount.Text = "PLAYERS: " .. tostring(count)
+        list.CanvasSize = UDim2.new(0, 0, 0, listLayout.AbsoluteContentSize.Y + 4)
+        if nearestPlayer and nearestRoot and nearestHum then
+            local speed = nearestRoot.AssemblyLinearVelocity.Magnitude
+            local direction = compassDirection(observerPosition, nearestRoot.Position)
+            compassReadout.Text = "PROXIMITY COMPASS  //  " .. direction
+            analysisReadout.Text = string.format("ANALYSIS  //  %s  %d%%", string.sub(nearestPlayer.DisplayName, 1, 10), math.floor((nearestHum.Health / math.max(nearestHum.MaxHealth, 1)) * 100 + 0.5))
+            motionReadout.Text = string.format("MOTION  //  %.1f ST/S", speed)
+            friendReadout.Text = isFriend(nearestPlayer) and "FRIEND LINK  //  FRIEND" or "FRIEND LINK  //  NOT FRIEND"
+            friendReadout.TextColor3 = isFriend(nearestPlayer) and WHITE or RED
+        else
+            compassReadout.Text = "PROXIMITY COMPASS  //  NO CONTACT"
+            analysisReadout.Text = "ANALYSIS  //  --"
+            motionReadout.Text = "MOTION  //  --"
+            friendReadout.Text = "FRIEND LINK  //  NO CONTACT"
+            friendReadout.TextColor3 = MUTED
+        end
+    end
+    if telemetryAccumulator >= 0.75 then
+        telemetryAccumulator %= 0.75
+        pcall(function()
+            local stats = game:GetService("Stats")
+            local item = stats.Network.ServerStatsItem["Data Ping"]
+            if item then cachedPingText = tostring(math.floor(item:GetValue())) .. " ms" end
+        end)
+        local fpsValue = math.floor(fpsSmoothed + 0.5)
+        local activeMode = controlandoBolinha and "PILOT ACTIVE" or "SCAN ACTIVE"
+        diagnosticsReadout.Text = string.format("DIAGNOSTICS  //  FPS %d  |  PING %s  |  %s", fpsValue, cachedPingText, activeMode)
+        diagnosticsReadout.TextColor3 = fpsValue < 25 and RED or (fpsValue < 45 and Color3.fromRGB(235, 175, 65) or WHITE)
+
+    end
 
     if controlandoBolinha and bolinha and bolinha.Parent and velocityMotor then
         local hum = char:FindFirstChildOfClass("Humanoid")
@@ -979,4 +1248,4 @@ RunService.RenderStepped:Connect(function(dt)
     end
 end)
 
-print("[SUPERIOR ORB V22] Full telemetry expansion, circular radar and orb ready")
+print("[SUPERIOR ORB V28] Octavius Core + red/white/black radial command menu ready")
