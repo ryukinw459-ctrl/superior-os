@@ -1150,23 +1150,17 @@ for index, item in ipairs(radialItems) do
     node.Rotation = shape.rotation
     local nodeStroke = stroke(node, index == 5 and WHITE or RED, shape.stroke, 0.10)
     if index == 2 then
-        node.Text = "◇
-RADAR"
+        node.Text = "◇\nRADAR"
     elseif index == 3 then
-        node.Text = "▱
-TRACK"
+        node.Text = "▱\nTRACK"
     elseif index == 4 then
-        node.Text = "▦
-DATA"
+        node.Text = "▦\nDATA"
     elseif index == 5 then
-        node.Text = "⬡
-CORE"
+        node.Text = "⬡\nCORE"
     elseif index == 6 then
-        node.Text = "◎
-TRACE"
+        node.Text = "◎\nTRACE"
     else
-        node.Text = "●
-PILOT"
+        node.Text = "●\nPILOT"
     end
     node.TextSize = 9
     node.Activated:Connect(item.action)
