@@ -170,8 +170,8 @@ local function animateVignette(dt)
             end
             if gradient then
                 gradient.Offset = Vector2.new(waveB * 0.12, waveA * 0.055)
-                gradient.Rotation = (item.Side == "Left" or item.Side == "Right" and 0 or 90)
-                    + waveB * 5
+                local baseRotation = (item.Side == "Left" or item.Side == "Right") and 0 or 90
+                gradient.Rotation = baseRotation + waveB * 5
             end
         end
     end
