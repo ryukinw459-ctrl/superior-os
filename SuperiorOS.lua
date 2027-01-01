@@ -1,4 +1,4 @@
--- [[ SUPERIOR ORB V30.4 - FOCUS READABILITY + ROUNDED MINI MAP HEADER ]]
+-- [[ SUPERIOR ORB V31.0 - LAYOUT STUDIO + REACTIVE FX + RADIAL 2.0 ]]
 -- Visual local HUD + player visibility markers + companion/pilot orb.
 -- Markers only appear for players on-screen with clear line of sight.
 
@@ -1834,6 +1834,12 @@ RunService.RenderStepped:Connect(function(dt)
         visualAccumulator %= (1 / 15)
         scanSweep.Rotation = (os.clock() * 95) % 360
         animateVignette(1 / 15)
+        reactiveClockV31 += 1 / 15
+        for _, pair in ipairs(reactiveCornersV31) do
+            local pulse = 0.12 + math.abs(math.sin(reactiveClockV31 * 1.35 + pair.Phase)) * 0.42
+            if pair.H and pair.H.Parent then pair.H.BackgroundTransparency = pulse end
+            if pair.V and pair.V.Parent then pair.V.BackgroundTransparency = pulse end
+        end
         local scanRotation = (os.clock() * 22) % 360
         for index, dot in ipairs(centerOrbitDots) do
             local angle = os.clock() * (index == 1 and 0.8 or -0.55) + (index - 1) * (math.pi * 2 / 3)
@@ -1863,6 +1869,12 @@ RunService.RenderStepped:Connect(function(dt)
     local char = LocalPlayer.Character
     local myRoot = char and char:FindFirstChild("HumanoidRootPart")
     if not camera or not myRoot then return end
+    if fpsSmoothed < 24 and not lowFpsNoticeV31 then
+        lowFpsNoticeV31 = true
+        notifyV31("PERFORMANCE ALERT", "FPS is low; hide optional visual effects if needed.")
+    elseif fpsSmoothed > 32 then
+        lowFpsNoticeV31 = false
+    end
 
     -- V27.1: radar and proximity use the active observer (orb while piloting).
     -- Character root remains available for character-only visuals and orb follow behavior.
@@ -2152,6 +2164,136 @@ for _, control in ipairs({lockBtn, hudToggle, hudStyleButton, animationButton}) 
     if edge then edge.Thickness = 1.25 end
 end
 
+
+-- V31 // SESSION LAYOUT STUDIO, SMART TOASTS AND REACTIVE CORNER FX
+local savedLayoutV31 = nil
+local layoutTargetsV31 = {left, right, center, infoPanel, awarenessPanel, tracePanel, speedPanel, alternateHud, commandDock}
+local toastBusyV31 = false
+local toastLayerV31 = Instance.new("Frame")
+toastLayerV31.Name = "SuperiorToastLayer"
+toastLayerV31.Size = UDim2.fromOffset(244, 52)
+toastLayerV31.Position = UDim2.new(0.5, -122, 0, 100)
+toastLayerV31.BackgroundTransparency = 1
+toastLayerV31.ZIndex = 140
+toastLayerV31.Parent = gui
+
+local function notifyV31(head, body)
+    if toastBusyV31 then return end
+    toastBusyV31 = true
+    local toast = frame(toastLayerV31, "SuperiorToast", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0), BLACK, 0.06)
+    toast.ZIndex = 141
+    corner(toast, 0.16)
+    stroke(toast, RED, 1.4, 0.1)
+    local h = label(toast, "ToastHeading", head, UDim2.new(1, -16, 0, 18), UDim2.fromOffset(8, 4), 9, RED, Enum.Font.GothamBold)
+    local b = label(toast, "ToastBody", body, UDim2.new(1, -16, 0, 20), UDim2.fromOffset(8, 24), 8, WHITE, Enum.Font.GothamMedium)
+    h.ZIndex = 142
+    b.ZIndex = 142
+    toast.Position = UDim2.fromOffset(0, -10)
+    playAnimationTween(toast, TweenInfo.new(0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2.fromOffset(0, 0)})
+    task.delay(2.15, function()
+        if toast and toast.Parent then
+            playAnimationTween(toast, TweenInfo.new(0.16), {Position = UDim2.fromOffset(0, -10), BackgroundTransparency = 1})
+            task.delay(0.18, function() if toast and toast.Parent then toast:Destroy() end end)
+        end
+        toastBusyV31 = false
+    end)
+end
+
+local layoutButtonV31 = Instance.new("TextButton")
+layoutButtonV31.Name = "LayoutStudioLauncher"
+layoutButtonV31.Size = UDim2.fromOffset(58, 30)
+layoutButtonV31.Position = UDim2.new(0, 70, 1, -62)
+layoutButtonV31.BackgroundColor3 = BLACK
+layoutButtonV31.BackgroundTransparency = 0.08
+layoutButtonV31.BorderSizePixel = 0
+layoutButtonV31.Text = "LAYOUT"
+layoutButtonV31.TextColor3 = WHITE
+layoutButtonV31.TextSize = 9
+layoutButtonV31.Font = Enum.Font.GothamBold
+layoutButtonV31.ZIndex = 102
+layoutButtonV31.Parent = gui
+corner(layoutButtonV31, 0.22)
+stroke(layoutButtonV31, RED, 1.3, 0.12)
+
+local layoutPanelV31 = frame(gui, "SuperiorLayoutStudio", UDim2.fromOffset(220, 136), UDim2.new(0.5, -110, 0.5, -68), PANEL, 0.06)
+layoutPanelV31.Visible = false
+layoutPanelV31.ZIndex = 130
+corner(layoutPanelV31, 0.12)
+stroke(layoutPanelV31, RED, 1.5, 0.08)
+local layoutTitleV31 = label(layoutPanelV31, "LayoutTitle", "LAYOUT STUDIO // SESSION", UDim2.new(1, -14, 0, 20), UDim2.fromOffset(8, 4), 9, RED, Enum.Font.GothamBold)
+layoutTitleV31.ZIndex = 132
+local layoutStatusV31 = label(layoutPanelV31, "LayoutStatus", "NO SNAPSHOT SAVED", UDim2.new(1, -14, 0, 16), UDim2.fromOffset(8, 25), 8, MUTED)
+layoutStatusV31.ZIndex = 132
+local function layoutActionV31(name, caption, y)
+    local b = Instance.new("TextButton")
+    b.Name = name
+    b.Size = UDim2.new(1, -16, 0, 26)
+    b.Position = UDim2.fromOffset(8, y)
+    b.BackgroundColor3 = BLACK
+    b.BackgroundTransparency = 0.04
+    b.BorderSizePixel = 0
+    b.Text = caption
+    b.TextColor3 = WHITE
+    b.TextSize = 9
+    b.Font = Enum.Font.GothamBold
+    b.ZIndex = 132
+    b.Parent = layoutPanelV31
+    corner(b, 0.18)
+    stroke(b, RED, 1, 0.25)
+    return b
+end
+local saveLayoutV31 = layoutActionV31("SaveLayoutSnapshot", "SAVE CURRENT LAYOUT", 46)
+local restoreLayoutV31 = layoutActionV31("RestoreLayoutSnapshot", "RESTORE SAVED LAYOUT", 76)
+local closeLayoutV31 = layoutActionV31("CloseLayoutStudio", "CLOSE", 106)
+saveLayoutV31.Activated:Connect(function()
+    savedLayoutV31 = {}
+    for _, panel in ipairs(layoutTargetsV31) do
+        if panel and panel.Parent then
+            savedLayoutV31[panel] = {Position = panel.Position, Size = panel.Size, Visible = panel.Visible}
+        end
+    end
+    layoutStatusV31.Text = "SAVED FOR THIS SESSION"
+    layoutStatusV31.TextColor3 = RED
+    notifyV31("LAYOUT SAVED", "Panel arrangement stored for this session.")
+end)
+restoreLayoutV31.Activated:Connect(function()
+    if not savedLayoutV31 then
+        layoutStatusV31.Text = "SAVE A LAYOUT FIRST"
+        notifyV31("NO SNAPSHOT", "Save the current arrangement first.")
+        return
+    end
+    if focusActive then restoreAdaptiveFocus() end
+    for panel, state in pairs(savedLayoutV31) do
+        if panel and panel.Parent then
+            panel.Size = state.Size
+            panel.Position = state.Position
+            hudPositionMemory[panel] = state.Position
+            if state.Visible then animateIn(panel, 0.22) else panel.Visible = false end
+        end
+    end
+    notifyV31("LAYOUT RESTORED", "Saved panel arrangement restored.")
+end)
+closeLayoutV31.Activated:Connect(function() animateToggle(layoutPanelV31) end)
+layoutButtonV31.Activated:Connect(function()
+    if layoutButtonV31:GetAttribute("WasDragged") then return end
+    if layoutPanelV31.Visible then animateToggle(layoutPanelV31) else animateIn(layoutPanelV31, 0.22) end
+end)
+
+local reactiveCornersV31 = {}
+for index = 1, 4 do
+    local xPos = index % 2 == 1 and 0 or 1
+    local xOffset = index % 2 == 1 and 10 or -40
+    local yPos = index <= 2 and 0 or 1
+    local yOffset = index <= 2 and 92 or -94
+    local color = index == 2 and WHITE or RED
+    local h = frame(gui, "ReactiveCornerH_" .. index, UDim2.fromOffset(30, 2), UDim2.new(xPos, xOffset, yPos, yOffset), color, 0.18)
+    local v = frame(gui, "ReactiveCornerV_" .. index, UDim2.fromOffset(2, 24), UDim2.new(xPos, index % 2 == 1 and 10 or -12, yPos, yOffset), color, 0.18)
+    h.ZIndex = 4
+    v.ZIndex = 4
+    reactiveCornersV31[index] = {H = h, V = v, Phase = index * 0.8}
+end
+local reactiveClockV31 = 0
+local lowFpsNoticeV31 = false
 -- Initial holographic entrance sequence, staggered to avoid a single heavy burst.
 local introTargets = {left, right, center, infoPanel, awarenessPanel, tracePanel, speedPanel, commandDock}
 for index, target in ipairs(introTargets) do
@@ -2176,4 +2318,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
 end
 
 -- V29.3: cohesive HUD styling, staggered radial choreography and mobile command dock.
-print("[SUPERIOR ORB V30.4] Focus readability + rounded mini map header + FPS")
+print("[SUPERIOR ORB V31.0] Layout Studio + Smart Notifications + Radial 2.0 + Reactive FX + Diagnostics")
