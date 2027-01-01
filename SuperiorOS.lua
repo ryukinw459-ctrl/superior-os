@@ -857,6 +857,8 @@ local function tornarMovel(button, alwaysMovable)
     local moved = false
 
     button.InputBegan:Connect(function(input)
+        -- Dock controls are tap-only; moving one must never detach it from its dock.
+        if button:GetAttribute("NoDrag") then return end
         -- The radial ORB launcher has independent dragging, even while the HUD is LOCKed.
         if botoesTravados and not alwaysMovable then return end
         if input.UserInputType == Enum.UserInputType.MouseButton1
@@ -1378,7 +1380,8 @@ hudToggle.Activated:Connect(function()
     if hudHidden then
         table.clear(savedHudVisibility)
         for _, child in ipairs(gui:GetChildren()) do
-            if child:IsA("GuiObject") and child ~= hudToggle then
+            if child:IsA("GuiObject") and child ~= hudToggle
+            and not child:GetAttribute("KeepVisibleWhenHidden") then
                 savedHudVisibility[child] = child.Visible
                 if child.Visible then animateToggle(child) end
             end
@@ -1453,6 +1456,7 @@ radialLauncher.Parent = gui
 corner(radialLauncher, 1)
 stroke(radialLauncher, RED, 2, 0.08)
 
+local radialNodes = {}
 local radialItems = {
     {name = "RADAR", action = function() animateToggle(right) end},
     {name = "TRACK", action = function() animateToggle(left) end},
@@ -1479,24 +1483,66 @@ for index, item in ipairs(radialItems) do
     node.ZIndex = 84
     node.Parent = radialMenu
     corner(node, 0.35)
-    stroke(node, RED, 1.6, 0.12)
+    local nodeStroke = stroke(node, RED, 1.6, 0.08)
+    radialNodes[#radialNodes + 1] = {Button = node, Stroke = nodeStroke, TargetSize = node.Size}
+    node.AutoButtonColor = false
     node.Activated:Connect(function()
         if node:GetAttribute("WasDragged") then return end
         item.action()
     end)
 end
 
+local radialTransition = 0
+local function setRadialOpen(open)
+    radialTransition += 1
+    local token = radialTransition
+    radialOpen = open
+    if open then
+        radialMenu.Visible = true
+        local radialScale = radialMenu:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+        radialScale.Parent = radialMenu
+        radialScale.Scale = 0.78
+        radialRing.Rotation = -32
+        for _, entry in ipairs(radialNodes) do
+            entry.Button.Visible = true
+            entry.Button.Size = UDim2.fromOffset(1, 1)
+            entry.Button.TextTransparency = 1
+        end
+        playAnimationTween(radialScale, TweenInfo.new(0.34, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1})
+        playAnimationTween(radialRing, TweenInfo.new(0.48, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Rotation = 0})
+        for index, entry in ipairs(radialNodes) do
+            task.delay((index - 1) * 0.045, function()
+                if token ~= radialTransition or not radialOpen then return end
+                playAnimationTween(entry.Button, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+                    {Size = entry.TargetSize})
+                playAnimationTween(entry.Button, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                    {TextTransparency = 0})
+                playAnimationTween(entry.Stroke, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                    {Transparency = 0.08})
+            end)
+        end
+    else
+        for index, entry in ipairs(radialNodes) do
+            task.delay((index - 1) * 0.025, function()
+                if token ~= radialTransition then return end
+                playAnimationTween(entry.Button, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+                    {Size = UDim2.fromOffset(1, 1), TextTransparency = 1})
+            end)
+        end
+        task.delay(0.22, function()
+            if token == radialTransition and not radialOpen then radialMenu.Visible = false end
+        end)
+    end
+end
+
 radialCore.Activated:Connect(function()
     if radialCore:GetAttribute("WasDragged") then return end
     animateToggle(awarenessPanel)
-    radialOpen = false
-    animateToggle(radialMenu)
-    radialOpen = false
+    setRadialOpen(false)
 end)
 radialLauncher.Activated:Connect(function()
     if radialLauncher:GetAttribute("WasDragged") then return end
-    radialOpen = not radialOpen
-    if radialOpen then animateIn(radialMenu, 0.28) else animateToggle(radialMenu) end
+    setRadialOpen(not radialOpen)
 end)
 -- Only the ORB launcher itself is draggable; radial menu entries remain fixed.
 tornarMovel(radialLauncher, true)
@@ -1521,6 +1567,15 @@ local trackerAccumulator = 0
 local telemetryAccumulator = 0
 local visualAccumulator = 0
 local cachedPingText = "--"
+local centerOrbitDots = {}
+for index = 1, 3 do
+    local dot = frame(center, "OrbitSignal_" .. index, UDim2.fromOffset(5, 5),
+        UDim2.new(0.5, -2.5, 0.5, -2.5), index == 1 and RED or WHITE, 0.05)
+    corner(dot, 1)
+    dot.ZIndex = 18
+    centerOrbitDots[index] = dot
+end
+local altPulse = 0
 RunService.RenderStepped:Connect(function(dt)
     if dt and dt > 0 then fpsSmoothed = fpsSmoothed * 0.9 + (1 / dt) * 0.1 end
     visualAccumulator += dt
@@ -1528,6 +1583,22 @@ RunService.RenderStepped:Connect(function(dt)
         visualAccumulator %= (1 / 15)
         scanSweep.Rotation = (os.clock() * 95) % 360
         local scanRotation = (os.clock() * 22) % 360
+        for index, dot in ipairs(centerOrbitDots) do
+            local angle = os.clock() * (index == 1 and 0.8 or -0.55) + (index - 1) * (math.pi * 2 / 3)
+            local radius = index == 2 and 91 or 104
+            dot.Position = UDim2.new(0.5, math.cos(angle) * radius - 2.5,
+                0.5, math.sin(angle) * radius - 2.5)
+            dot.BackgroundTransparency = 0.12 + ((math.sin(os.clock() * 2 + index) + 1) * 0.22)
+        end
+        altPulse += dt
+        if altPulse >= 0.1 then
+            altPulse = 0
+            local pulse = (math.sin(os.clock() * 2.2) + 1) * 0.5
+            altLive.TextColor3 = WHITE:Lerp(RED, pulse * 0.65)
+            for index, status in ipairs(alternateStatusLabels) do
+                status.TextColor3 = (index == 1 and RED or WHITE):Lerp(MUTED, pulse * 0.28)
+            end
+        end
         for index, spoke in ipairs(scanSpokes) do
             local angle = (index - 1) * 30 + scanRotation
             local radians = math.rad(angle)
@@ -1691,31 +1762,43 @@ RunService.RenderStepped:Connect(function(dt)
 end)
 
 -- HUD STYLE SWITCH: classic circular reticle or compact three-module console.
-local alternateHud = frame(gui, "AlternateHUD", UDim2.fromOffset(300, 112),
-    UDim2.new(0.5, -150, 0.5, -56), PANEL, 0.14)
-corner(alternateHud, 0.12)
-stroke(alternateHud, RED, 1.5, 0.12)
-label(alternateHud, "AltHudTitle", "SUPERIOR // COMMAND DECK", UDim2.new(1, -16, 0, 18),
-    UDim2.fromOffset(10, 5), 9, RED, Enum.Font.GothamBold)
+local alternateHud = frame(gui, "AlternateHUD", UDim2.fromOffset(320, 142),
+    UDim2.new(0.5, -160, 0.5, -71), PANEL, 0.08)
+corner(alternateHud, 0.09)
+stroke(alternateHud, RED, 1.6, 0.08)
+local altHeader = frame(alternateHud, "AltHeader", UDim2.new(1, -2, 0, 24),
+    UDim2.fromOffset(1, 1), BLACK, 0.08)
+corner(altHeader, 0.12)
+label(altHeader, "AltHudTitle", "SUPERIOR // COMMAND DECK", UDim2.new(0.72, 0, 1, 0),
+    UDim2.fromOffset(10, 0), 10, RED, Enum.Font.GothamBold)
+local altLive = label(altHeader, "AltHudLive", "● LIVE", UDim2.new(0.25, -8, 1, 0),
+    UDim2.new(0.75, 0, 0, 0), 8, WHITE, Enum.Font.GothamBold)
+altLive.TextXAlignment = Enum.TextXAlignment.Right
+local alternateStatusLabels = {}
 for i, titleText in ipairs({"CORE", "TRACE", "RADAR"}) do
-    local module = frame(alternateHud, "Module_" .. titleText, UDim2.fromOffset(64, 64),
-        UDim2.fromOffset(24 + (i - 1) * 94, 28), BLACK, 0.12)
-    corner(module, 1)
-    stroke(module, i == 1 and RED or WHITE, 1.2, 0.22)
-    local innerRing = frame(module, "ModuleRing", UDim2.fromOffset(48, 48),
-        UDim2.new(0.5, -24, 0.5, -24), BLACK, 1)
+    local module = frame(alternateHud, "Module_" .. titleText, UDim2.fromOffset(88, 82),
+        UDim2.fromOffset(10 + (i - 1) * 101, 34), BLACK, 0.08)
+    corner(module, 0.12)
+    stroke(module, i == 1 and RED or WHITE, 1.25, 0.18)
+    local topRail = frame(module, "ModuleRail", UDim2.new(1, -14, 0, 2),
+        UDim2.fromOffset(7, 7), i == 1 and RED or WHITE, 0.08)
+    local innerRing = frame(module, "ModuleRing", UDim2.fromOffset(42, 42),
+        UDim2.new(0.5, -21, 0, 13), BLACK, 1)
     corner(innerRing, 1)
-    stroke(innerRing, RED, 0.8, 0.48)
-    local moduleTitle = label(module, "ModuleLabel", titleText, UDim2.new(1, -4, 0, 14),
-        UDim2.new(0, 2, 0.5, -12), 8, WHITE, Enum.Font.GothamBold)
+    stroke(innerRing, RED, 1.1, 0.28)
+    local moduleTitle = label(module, "ModuleLabel", titleText, UDim2.new(1, -4, 0, 13),
+        UDim2.new(0, 2, 0, 25), 9, WHITE, Enum.Font.GothamBold)
     moduleTitle.TextXAlignment = Enum.TextXAlignment.Center
     local status = label(module, "ModuleStatus", "STANDBY", UDim2.new(1, -4, 0, 11),
-        UDim2.new(0, 2, 0.5, 3), 6, MUTED)
+        UDim2.new(0, 2, 1, -16), 7, MUTED)
     status.TextXAlignment = Enum.TextXAlignment.Center
     if titleText == "CORE" then status.Text = "ONLINE"
     elseif titleText == "TRACE" then status.Text = "LOCAL"
     else status.Text = "SCAN" end
+    alternateStatusLabels[#alternateStatusLabels + 1] = status
 end
+local altFooter = label(alternateHud, "AltHudFooter", "SYSTEMS SYNCHRONIZED  //  MOBILE INTERFACE",
+    UDim2.new(1, -18, 0, 12), UDim2.new(0, 9, 1, -13), 7, MUTED, Enum.Font.GothamMedium)
 alternateHud.Visible = false
 
 local hudStyle = 1
@@ -1771,15 +1854,23 @@ end)
 
 -- V29.2: unified mobile command dock.
 -- Four primary controls share one clean 2x2 panel with larger touch targets.
-local commandDock = frame(gui, "SuperiorCommandDock", UDim2.fromOffset(164, 78),
-    UDim2.new(1, -176, 0, 12), PANEL, 0.12)
-corner(commandDock, 0.16)
-stroke(commandDock, RED, 1.25, 0.16)
+local commandDock = frame(gui, "SuperiorCommandDock", UDim2.fromOffset(180, 82),
+    UDim2.new(1, -192, 0, 12), PANEL, 0.08)
+commandDock:SetAttribute("KeepVisibleWhenHidden", true)
+corner(commandDock, 0.14)
+stroke(commandDock, RED, 1.4, 0.08)
 commandDock.ZIndex = 99
+local dockTitle = label(commandDock, "DockTitle", "SUPERIOR // CONTROL", UDim2.new(1, -12, 0, 11),
+    UDim2.fromOffset(7, 1), 7, RED, Enum.Font.GothamBold)
+dockTitle.ZIndex = 101
+local dockAccent = frame(commandDock, "DockAccent", UDim2.new(1, -14, 0, 1),
+    UDim2.fromOffset(7, 13), RED, 0.22)
+dockAccent.ZIndex = 100
 
 local function styleDockButton(button, textValue, x, y, accent)
     button.Parent = commandDock
-    button.Size = UDim2.fromOffset(76, 32)
+    button:SetAttribute("NoDrag", true)
+    button.Size = UDim2.fromOffset(82, 32)
     button.Position = UDim2.fromOffset(x, y)
     button.BackgroundColor3 = BLACK
     button.BackgroundTransparency = 0.08
@@ -1793,13 +1884,18 @@ local function styleDockButton(button, textValue, x, y, accent)
     stroke(button, accent and RED or WHITE, 1.1, 0.28)
 end
 
-styleDockButton(lockBtn, lockBtn.Text, 4, 5, false)
-styleDockButton(hudToggle, hudToggle.Text, 84, 5, false)
-styleDockButton(hudStyleButton, hudStyleButton.Text, 4, 41, false)
-styleDockButton(animationButton, animationButton.Text, 84, 41, true)
+styleDockButton(lockBtn, lockBtn.Text, 5, 17, false)
+styleDockButton(hudToggle, hudToggle.Text, 93, 17, false)
+styleDockButton(hudStyleButton, hudStyleButton.Text, 5, 51, false)
+styleDockButton(animationButton, animationButton.Text, 93, 51, true)
+for _, control in ipairs({lockBtn, hudToggle, hudStyleButton, animationButton}) do
+    control.AutoButtonColor = false
+    local edge = control:FindFirstChildOfClass("UIStroke")
+    if edge then edge.Thickness = 1.25 end
+end
 
 -- Initial holographic entrance sequence, staggered to avoid a single heavy burst.
-local introTargets = {left, right, center, infoPanel, awarenessPanel, tracePanel, speedPanel}
+local introTargets = {left, right, center, infoPanel, awarenessPanel, tracePanel, speedPanel, commandDock}
 for index, target in ipairs(introTargets) do
     target.Visible = false
     task.delay(0.18 * (index - 1), function()
@@ -1821,5 +1917,5 @@ for _, descendant in ipairs(gui:GetDescendants()) do
     end
 end
 
--- V28.8: only the TRACE history panel is draggable; radial controls stay fixed.
-print("[SUPERIOR ORB V29.2] Unified larger mobile command dock + V29.1 fixes")
+-- V29.3: cohesive HUD styling, staggered radial choreography and mobile command dock.
+print("[SUPERIOR ORB V29.3] Unified visual language + animated HUDs + radial choreography")
