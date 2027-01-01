@@ -1,49 +1,19 @@
--- [[ SUPERIOR ORB V31 - OCTAVIUS DYNAMIC GEOMETRIC COMMAND SYSTEM ]]
--- LocalScript para o teu próprio jogo: StarterPlayer > StarterPlayerScripts.
--- Requer o Script "SuperiorOrbAccess" em ServerScriptService, que decide quem vê o HUD.
--- HUD local, lista e minimapa de jogadores, marcadores com linha de visão e orbe pilotável.
-
-local VERSION = "V31"
+-- [[ SUPERIOR ORB V28 - OCTAVIUS CORE / RED WHITE BLACK ]]
+-- Visual local HUD + player visibility markers + companion/pilot orb.
+-- Markers only appear for players on-screen with clear line of sight.
 
 if not game:IsLoaded() then game.Loaded:Wait() end
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
-local Stats = game:GetService("Stats")
 local LocalPlayer = Players.LocalPlayer
-while not LocalPlayer do
-    Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
-    LocalPlayer = Players.LocalPlayer
-end
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
-
--- ===== ACESSO: o HUD só arranca se o servidor do jogo autorizar =====
-do
-    local waited = 0
-    while LocalPlayer:GetAttribute("SuperiorOrbAllowed") == nil and waited < 10 do
-        waited += task.wait(0.2)
-    end
-    local allowed = LocalPlayer:GetAttribute("SuperiorOrbAllowed")
-    if allowed ~= true then
-        if allowed == nil then
-            warn("[SUPERIOR ORB] Falta o Script SuperiorOrbAccess em ServerScriptService.")
-        end
-        return
-    end
-end
 
 local controlandoBolinha = false
 local bolinha, velocityMotor
 local velocidadeVoo = 45
 local direcaoVertical = 0
-local botoesTravados = true
-
--- Estado partilhado entre secções
-local TRACKER_INTERVAL = 0.12
-local trackerAccumulator = TRACKER_INTERVAL
-local visibleNow = {}
-local movementHistory = {}
 
 local RED = Color3.fromRGB(235, 35, 55)
 local RED_DARK = Color3.fromRGB(105, 15, 25)
@@ -58,26 +28,14 @@ local cicloCores = {
     Color3.fromRGB(65, 65, 72)
 }
 
--- ===== ARRANQUE LIMPO: sem duplicar interface, orbe ou conexões =====
 local old = PlayerGui:FindFirstChild("OrbeControlHub")
 if old then old:Destroy() end
-for _, child in ipairs(workspace:GetChildren()) do
-    if child.Name == "SuperiorOrb" and child:GetAttribute("SuperiorOrbOwner") == LocalPlayer.UserId then
-        child:Destroy()
-    end
-end
-
-local connections = {}
-local function track(signal, callback)
-    table.insert(connections, signal:Connect(callback))
-end
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "OrbeControlHub"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.DisplayOrder = 25
-gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = PlayerGui
 
 -- SOFT FULL-SCREEN VIGNETTE: low-intensity tint plus continuous edge fades.
@@ -202,51 +160,25 @@ local function line(parent, name, size, pos, color, rotation, transparency)
     return f
 end
 
--- ===== ENTRADA PARTILHADA: um só par de eventos para arrastar, slider e ▲▼ =====
-local drag = nil
-local movedByDrag = {}
-local sliderInput, verticalInput = nil, nil
-
-local function isPress(input)
-    return input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.Touch
-end
-
-local function makeDraggable(object, handle, isLocked)
-    handle.Active = true
-    handle.InputBegan:Connect(function(input)
-        if not isPress(input) then return end
-        movedByDrag[object] = nil
-        if isLocked() then return end
-        drag = { Input = input, Object = object, Origin = input.Position, Position = object.Position }
-    end)
-end
-
-local function buttonsLocked()
-    return botoesTravados
-end
-
 -- LEFT: system + live player list.
-local left = frame(gui, "SystemPanel", UDim2.fromOffset(205, 229), UDim2.new(0, 12, 0.5, 0), PANEL, 0.18)
-left.AnchorPoint = Vector2.new(0, 0.5)
+local left = frame(gui, "SystemPanel", UDim2.fromOffset(205, 205), UDim2.new(0, 12, 0.5, -102), PANEL, 0.18)
 corner(left, 0.012)
 stroke(left, RED, 1.4, 0.12)
-label(left, "Brand", "SUPERIOR // ORB", UDim2.new(1, -20, 0, 26), UDim2.fromOffset(10, 31), 16, RED, Enum.Font.GothamBold)
-label(left, "SystemState", "SYSTEM ACTIVE / LOCAL SCAN", UDim2.new(1, -20, 0, 16), UDim2.fromOffset(10, 58), 8, WHITE)
-line(left, "Divider", UDim2.new(1, -20, 0, 1), UDim2.fromOffset(10, 79), RED, 0, 0.25)
-label(left, "ScanTitle", "PLAYER TRACKER", UDim2.new(1, -20, 0, 18), UDim2.fromOffset(10, 86), 10, WHITE, Enum.Font.GothamBold)
-local playerCount = label(left, "PlayerCount", "PLAYERS: 0", UDim2.new(1, -20, 0, 15), UDim2.fromOffset(10, 105), 8, MUTED)
+label(left, "Brand", "SUPERIOR // ORB", UDim2.new(1, -20, 0, 26), UDim2.fromOffset(10, 7), 16, RED, Enum.Font.GothamBold)
+label(left, "SystemState", "SYSTEM ACTIVE / LOCAL SCAN", UDim2.new(1, -20, 0, 16), UDim2.fromOffset(10, 34), 8, WHITE)
+line(left, "Divider", UDim2.new(1, -20, 0, 1), UDim2.fromOffset(10, 55), RED, 0, 0.25)
+label(left, "ScanTitle", "PLAYER TRACKER", UDim2.new(1, -20, 0, 18), UDim2.fromOffset(10, 62), 10, WHITE, Enum.Font.GothamBold)
+local playerCount = label(left, "PlayerCount", "PLAYERS: 0", UDim2.new(1, -20, 0, 15), UDim2.fromOffset(10, 81), 8, MUTED)
 
 local list = Instance.new("ScrollingFrame")
 list.Name = "PlayerList"
-list.Size = UDim2.new(1, -16, 1, -132)
-list.Position = UDim2.fromOffset(8, 125)
+list.Size = UDim2.new(1, -16, 1, -108)
+list.Position = UDim2.fromOffset(8, 101)
 list.BackgroundTransparency = 1
 list.BorderSizePixel = 0
 list.ScrollBarThickness = 2
 list.ScrollBarImageColor3 = RED
 list.CanvasSize = UDim2.new()
-list.AutomaticCanvasSize = Enum.AutomaticSize.Y
 list.Parent = left
 local listLayout = Instance.new("UIListLayout")
 listLayout.Padding = UDim.new(0, 3)
@@ -271,8 +203,7 @@ local function removeRow(player)
 end
 
 -- RIGHT: rectangular mini-map with live player names.
-local right = frame(gui, "MiniMapPanel", UDim2.fromOffset(220, 220), UDim2.new(1, -18, 0.5, 0), PANEL, 0.2)
-right.AnchorPoint = Vector2.new(1, 0.5)
+local right = frame(gui, "MiniMapPanel", UDim2.fromOffset(220, 220), UDim2.new(1, -238, 0.5, -110), PANEL, 0.2)
 corner(right, 1)
 stroke(right, RED, 1.3, 0.12)
 label(right, "MiniMapTitle", "TACTICAL MINI MAP", UDim2.new(1, -18, 0, 22), UDim2.fromOffset(10, 7), 10, WHITE, Enum.Font.GothamBold)
@@ -299,7 +230,7 @@ local mapCenter = frame(miniMap, "LocalPlayerMarker",
 corner(mapCenter, 1)
 stroke(mapCenter, RED, 1.2, 0)
 
-label(right, "MapRange", "RANGE 200 ST", UDim2.new(1, -20, 0, 14),
+local mapRangeLabel = label(right, "MapRange", "RANGE 200 ST", UDim2.new(1, -20, 0, 14),
     UDim2.new(0, 10, 1, -19), 8, MUTED, Enum.Font.GothamMedium)
 local radarDots = {}
 local RADAR_NAME_LIMIT = 4
@@ -334,11 +265,6 @@ local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, co
     end
 
     toggle.Activated:Connect(function()
-        -- Se o gesto moveu o painel, não interpretar a libertação como um toque de colapso.
-        if movedByDrag[panel] then
-            movedByDrag[panel] = nil
-            return
-        end
         expanded = not expanded
         if expanded then
             panel.Size = expandedSize
@@ -357,15 +283,48 @@ local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, co
         end
     end)
 
-    makeDraggable(panel, header, buttonsLocked)
+    local dragging = false
+    local dragInput
+    local dragStart
+    local startPosition
+
+    header.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPosition = panel.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+
+    header.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input == dragInput or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            panel.Position = UDim2.new(
+                startPosition.X.Scale, startPosition.X.Offset + delta.X,
+                startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
+            )
+        end
+    end)
 end
 
-makePanelMovableAndCollapsible(left, "PLAYER TRACKER", UDim2.fromOffset(205, 229), UDim2.fromOffset(42, 112))
-makePanelMovableAndCollapsible(right, "TACTICAL MINI MAP", UDim2.fromOffset(220, 220), UDim2.fromOffset(42, 112))
+makePanelMovableAndCollapsible(left, "PLAYER TRACKER", UDim2.fromOffset(205, 205), UDim2.fromOffset(42, 112))
+makePanelMovableAndCollapsible(right, "MINI MAP", UDim2.fromOffset(220, 220), UDim2.fromOffset(42, 112))
 
 -- CENTRAL: circular targeting HUD inspired by the supplied reference.
-local center = frame(gui, "CentralHUD", UDim2.fromOffset(330, 330), UDim2.fromScale(0.5, 0.5), BLACK, 1)
-center.AnchorPoint = Vector2.new(0.5, 0.5)
+local center = frame(gui, "CentralHUD", UDim2.fromOffset(330, 330), UDim2.new(0.5, -165, 0.5, -165), BLACK, 1)
 
 -- Concentric red vision bands, kept transparent so gameplay stays visible.
 for index, diameter in ipairs({306, 270, 202, 158}) do
@@ -482,8 +441,7 @@ coreTag.TextXAlignment = Enum.TextXAlignment.Center
 -- system diagnostics, friend link and active scan. Informational only.
 -- Compact telemetry panel with its own independent MOVE / LOCK controls.
 local infoPanel = frame(gui, "SuperiorTelemetry", UDim2.fromOffset(270, 82),
-    UDim2.new(0.5, 0, 1, -16), PANEL, 0.16)
-infoPanel.AnchorPoint = Vector2.new(0.5, 1)
+    UDim2.new(0.5, -135, 1, -98), PANEL, 0.16)
 corner(infoPanel, 0.08)
 stroke(infoPanel, RED, 1.2, 0.12)
 local telemetryHeader = frame(infoPanel, "TelemetryDragHeader", UDim2.new(1, -82, 0, 22),
@@ -516,9 +474,6 @@ local analysisReadout = label(infoPanel, "PlayerAnalysis", "ANALYSIS // --", UDi
 local motionReadout = label(infoPanel, "MotionTracker", "MOTION // --", UDim2.new(0.5, -12, 0, 15), UDim2.fromOffset(9, 44), 8, MUTED)
 local friendReadout = label(infoPanel, "FriendLink", "FRIEND // CHECKING", UDim2.new(0.5, -12, 0, 15), UDim2.new(0.5, 0, 0, 44), 8, MUTED)
 local diagnosticsReadout = label(infoPanel, "Diagnostics", "FPS --  |  PING --", UDim2.new(1, -18, 0, 14), UDim2.fromOffset(9, 63), 7, MUTED)
-for _, readout in ipairs({compassReadout, analysisReadout, motionReadout, friendReadout, diagnosticsReadout}) do
-    readout.TextTruncate = Enum.TextTruncate.AtEnd
-end
 
 local telemetryLocked = true
 local function refreshTelemetryLock()
@@ -533,36 +488,54 @@ telemetryLock.Activated:Connect(function()
 end)
 refreshTelemetryLock()
 
-makeDraggable(infoPanel, telemetryHeader, function() return telemetryLocked end)
-
--- Animated sweep line for the active scan display.
--- Rotation gira um objeto pelo centro dele, por isso o centro da linha é reposicionado em órbita.
-local scanSweep = frame(miniMap, "ActiveScanSweep", UDim2.fromOffset(72, 1),
-    UDim2.new(0.5, 36, 0.5, 0), RED, 0.18)
-scanSweep.AnchorPoint = Vector2.new(0.5, 0.5)
-scanSweep.ZIndex = 5
-
--- IsFriendsWithAsync espera pela rede, por isso nunca é chamado dentro do ciclo de desenho.
-local friendCache = {}
-local function friendStatus(player)
-    local userId = player.UserId
-    if friendCache[userId] == nil then
-        friendCache[userId] = "pending"
-        task.spawn(function()
-            local ok, result = pcall(function() return LocalPlayer:IsFriendsWithAsync(userId) end)
-            if friendCache[userId] ~= "pending" then return end -- o jogador saiu entretanto
-            if ok then
-                friendCache[userId] = result == true
-            else
-                friendCache[userId] = "unknown"
-                -- Backoff simples: evita repetir pedidos de rede a cada 30 s em ligações fracas.
-                task.delay(120, function()
-                    if friendCache[userId] == "unknown" then friendCache[userId] = nil end
-                end)
+local telemetryDragging = false
+local telemetryDragInput
+local telemetryDragStart
+local telemetryStartPosition
+local telemetryInputService = game:GetService("UserInputService")
+telemetryHeader.InputBegan:Connect(function(input)
+    if telemetryLocked then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        telemetryDragging = true
+        telemetryDragStart = input.Position
+        telemetryStartPosition = infoPanel.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                telemetryDragging = false
             end
         end)
     end
-    return friendCache[userId]
+end)
+telemetryHeader.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement
+    or input.UserInputType == Enum.UserInputType.Touch then
+        telemetryDragInput = input
+    end
+end)
+telemetryInputService.InputChanged:Connect(function(input)
+    if telemetryDragging and not telemetryLocked
+    and (input == telemetryDragInput or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - telemetryDragStart
+        infoPanel.Position = UDim2.new(
+            telemetryStartPosition.X.Scale, telemetryStartPosition.X.Offset + delta.X,
+            telemetryStartPosition.Y.Scale, telemetryStartPosition.Y.Offset + delta.Y
+        )
+    end
+end)
+
+-- Animated sweep line for the active scan display.
+local scanSweep = frame(miniMap, "ActiveScanSweep", UDim2.fromOffset(72, 1),
+    UDim2.new(0.5, 0, 0.5, 0), RED, 0.18)
+scanSweep.AnchorPoint = Vector2.new(0, 0.5)
+scanSweep.ZIndex = 5
+
+local friendCache = {}
+local function isFriend(player)
+    if friendCache[player.UserId] ~= nil then return friendCache[player.UserId] end
+    local ok, result = pcall(function() return LocalPlayer:IsFriendsWith(player.UserId) end)
+    friendCache[player.UserId] = ok and result or false
+    return friendCache[player.UserId]
 end
 
 local function compassDirection(fromPosition, toPosition)
@@ -588,9 +561,62 @@ mainBtn.Parent = gui
 corner(mainBtn, 1); stroke(mainBtn, RED, 2, 0.05)
 
 -- Os botões começam bloqueados. O utilizador ativa MOVE para os reposicionar.
+local UserInputService = game:GetService("UserInputService")
+local botoesTravados = true
 
 local function tornarMovel(button)
-    makeDraggable(button, button, buttonsLocked)
+    local dragging = false
+    local dragInput = nil
+    local dragStart = nil
+    local startPosition = nil
+    local moved = false
+
+    button.InputBegan:Connect(function(input)
+        if botoesTravados then return end
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            moved = false
+            dragStart = input.Position
+            startPosition = button.Position
+
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                    if moved then
+                        button:SetAttribute("WasDragged", true)
+                        task.delay(0.25, function()
+                            if button and button.Parent then
+                                button:SetAttribute("WasDragged", false)
+                            end
+                        end)
+                    end
+                end
+            end)
+        end
+    end)
+
+    button.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input == dragInput or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            if math.abs(delta.X) > 5 or math.abs(delta.Y) > 5 then
+                moved = true
+            end
+            if moved then
+                button.Position = UDim2.new(
+                    startPosition.X.Scale, startPosition.X.Offset + delta.X,
+                    startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
+                )
+            end
+        end
+    end)
 end
 
 tornarMovel(mainBtn)
@@ -638,31 +664,18 @@ local function refreshLockButton()
 end
 
 lockBtn.Activated:Connect(function()
-    if movedByDrag[lockBtn] then return end -- foi um arrasto, não um toque
     botoesTravados = not botoesTravados
-    telemetryLocked = botoesTravados
-    refreshTelemetryLock()
     refreshLockButton()
 end)
 refreshLockButton()
 
--- Global drag helper: every movable module obeys the same LOCK / MOVE switch.
-local function makeObjectDraggable(object, handle)
-    makeDraggable(object, handle or object, buttonsLocked)
-end
-
--- The lock control itself can be repositioned while MOVE is active.
-makeObjectDraggable(lockBtn)
-
 -- ORB SPEED SLIDER: arraste o marcador para ajustar a velocidade de voo.
 local speedPanel = frame(gui, "OrbSpeedPanel", UDim2.fromOffset(184, 42),
-    UDim2.new(0.5, 0, 1, -104), BLACK, 0.16) -- acima da telemetria, sem a tapar
-speedPanel.AnchorPoint = Vector2.new(0.5, 1)
+    UDim2.new(0.5, -92, 1, -62), BLACK, 0.16)
 corner(speedPanel, 0.18)
 stroke(speedPanel, RED, 1.1, 0.18)
 local speedTitle = label(speedPanel, "OrbSpeedTitle", "ORBE SPEED  //  45",
     UDim2.new(1, -12, 0, 15), UDim2.fromOffset(8, 2), 9, WHITE, Enum.Font.GothamBold)
-makeObjectDraggable(speedPanel, speedTitle)
 local speedTrack = frame(speedPanel, "SpeedTrack", UDim2.new(1, -24, 0, 5),
     UDim2.fromOffset(12, 27), MUTED, 0.25)
 corner(speedTrack, 1)
@@ -682,6 +695,7 @@ corner(speedKnob, 1)
 stroke(speedKnob, RED, 1.2, 0)
 
 local minOrbSpeed, maxOrbSpeed = 15, 120
+local speedDragging = false
 local function setOrbSpeedFromX(x)
     local width = math.max(speedTrack.AbsoluteSize.X, 1)
     local alpha = math.clamp((x - speedTrack.AbsolutePosition.X) / width, 0, 1)
@@ -690,70 +704,44 @@ local function setOrbSpeedFromX(x)
     speedKnob.Position = UDim2.new(alpha, 0, 0.5, 0)
     speedTitle.Text = "ORBE SPEED  //  " .. tostring(velocidadeVoo)
 end
--- Área de toque maior que a barra (5 px é muito pouco num telemóvel).
-local speedHitArea = Instance.new("TextButton")
-speedHitArea.Name = "SpeedHitArea"
-speedHitArea.Size = UDim2.new(1, -16, 0, 22)
-speedHitArea.Position = UDim2.fromOffset(8, 18)
-speedHitArea.BackgroundTransparency = 1
-speedHitArea.Text = ""
-speedHitArea.ZIndex = 3
-speedHitArea.Parent = speedPanel
-speedHitArea.InputBegan:Connect(function(input)
-    if isPress(input) and not sliderInput then
-        sliderInput = input
-        setOrbSpeedFromX(input.Position.X)
+local function updateSpeedFromInput(input)
+    setOrbSpeedFromX(input.Position.X)
+end
+speedKnob.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        speedDragging = true
+        updateSpeedFromInput(input)
+    end
+end)
+speedTrack.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        speedDragging = true
+        updateSpeedFromInput(input)
+    end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if speedDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        updateSpeedFromInput(input)
+    end
+end)
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        speedDragging = false
     end
 end)
 local initialSpeedAlpha = (velocidadeVoo - minOrbSpeed) / (maxOrbSpeed - minOrbSpeed)
 speedFill.Size = UDim2.new(initialSpeedAlpha, 0, 1, 0)
 speedKnob.Position = UDim2.new(initialSpeedAlpha, 0, 0.5, 0)
 
-local function bindVertical(button, value)
-    button.InputBegan:Connect(function(input)
-        if isPress(input) and not verticalInput then
-            verticalInput = input
-            direcaoVertical = value
-        end
-    end)
+local function setVertical(value)
+    direcaoVertical = value
 end
-bindVertical(upBtn, 1)
-bindVertical(downBtn, -1)
-
--- O rato usa um InputObject diferente para mover; o toque mantém o mesmo do início ao fim.
--- Assim o dedo do joystick não arrasta painéis nem mexe no slider.
-local function movesPointer(input, held)
-    return input == held or (held.UserInputType == Enum.UserInputType.MouseButton1
-        and input.UserInputType == Enum.UserInputType.MouseMovement)
-end
-local function releasesPointer(input, held)
-    return input == nil or input == held or (held.UserInputType == Enum.UserInputType.MouseButton1
-        and input.UserInputType == Enum.UserInputType.MouseButton1)
-end
-track(UserInputService.InputChanged, function(input)
-    if drag and movesPointer(input, drag.Input) then
-        local delta = input.Position - drag.Origin
-        if delta.Magnitude > 5 then movedByDrag[drag.Object] = true end
-        if movedByDrag[drag.Object] then
-            local start = drag.Position
-            drag.Object.Position = UDim2.new(start.X.Scale, start.X.Offset + delta.X,
-                start.Y.Scale, start.Y.Offset + delta.Y)
-        end
-    end
-    if sliderInput and movesPointer(input, sliderInput) then
-        setOrbSpeedFromX(input.Position.X)
-    end
-end)
-local function release(input)
-    if drag and releasesPointer(input, drag.Input) then drag = nil end
-    if sliderInput and releasesPointer(input, sliderInput) then sliderInput = nil end
-    if verticalInput and releasesPointer(input, verticalInput) then
-        verticalInput = nil
-        direcaoVertical = 0
-    end
-end
-track(UserInputService.InputEnded, function(input) release(input) end)
-track(UserInputService.WindowFocusReleased, function() release(nil) end)
+upBtn.MouseButton1Down:Connect(function() setVertical(1) end)
+upBtn.MouseButton1Up:Connect(function() if direcaoVertical == 1 then setVertical(0) end end)
+upBtn.MouseLeave:Connect(function() if direcaoVertical == 1 then setVertical(0) end end)
+downBtn.MouseButton1Down:Connect(function() setVertical(-1) end)
+downBtn.MouseButton1Up:Connect(function() if direcaoVertical == -1 then setVertical(0) end end)
+downBtn.MouseLeave:Connect(function() if direcaoVertical == -1 then setVertical(0) end end)
 
 -- Screen-space player identification rings.
 local markers = {}
@@ -781,21 +769,15 @@ local function removeMarker(player)
         radarDots[player].Name:Destroy()
     end
     radarDots[player] = nil
-    visibleNow[player] = nil
-    friendCache[player.UserId] = nil
 end
 
-local function addPlayer(player)
-    if player ~= LocalPlayer then
-        makeMarker(player)
-        makeRow(player)
-    end
-end
-track(Players.PlayerAdded, addPlayer)
-track(Players.PlayerRemoving, removeMarker)
 for _, p in ipairs(Players:GetPlayers()) do
-    addPlayer(p)
+    if p ~= LocalPlayer then makeMarker(p); makeRow(p) end
 end
+Players.PlayerAdded:Connect(function(p)
+    if p ~= LocalPlayer then makeMarker(p); makeRow(p) end
+end)
+Players.PlayerRemoving:Connect(removeMarker)
 
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -803,24 +785,7 @@ rayParams.IgnoreWater = true
 
 local function clearSight(targetCharacter, targetRoot)
     local camera = workspace.CurrentCamera
-    if not camera or not targetCharacter or not targetCharacter.Parent or not targetRoot or not targetRoot.Parent then
-        return false
-    end
-
-    -- Nunca incluir nil nem referências a instâncias já destruídas no filtro.
-    local filter = {}
-    local localCharacter = LocalPlayer.Character
-    if localCharacter and localCharacter.Parent then
-        table.insert(filter, localCharacter)
-    end
-    if targetCharacter.Parent then
-        table.insert(filter, targetCharacter)
-    end
-    if bolinha and bolinha.Parent then
-        table.insert(filter, bolinha)
-    end
-    rayParams.FilterDescendantsInstances = filter
-
+    rayParams.FilterDescendantsInstances = {LocalPlayer.Character, targetCharacter}
     local direction = targetRoot.Position - camera.CFrame.Position
     return workspace:Raycast(camera.CFrame.Position, direction, rayParams) == nil
 end
@@ -829,19 +794,12 @@ local function createOrb()
     if bolinha and bolinha.Parent then return end
     bolinha = Instance.new("Part")
     bolinha.Name = "SuperiorOrb"
-    bolinha:SetAttribute("SuperiorOrbOwner", LocalPlayer.UserId)
     bolinha.Shape = Enum.PartType.Ball
     bolinha.Size = Vector3.new(1.3, 1.3, 1.3)
     bolinha.Material = Enum.Material.Neon
     bolinha.Color = RED
     bolinha.CanCollide = false
-    bolinha.CanQuery = false
-    bolinha.CanTouch = false
-    bolinha.CastShadow = false
     bolinha.Anchored = false
-    local char = LocalPlayer.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    if root then bolinha.CFrame = root.CFrame * CFrame.new(2.5, 2, 2.5) end
     bolinha.Parent = workspace
 
     local att = Instance.new("Attachment")
@@ -852,68 +810,38 @@ local function createOrb()
     velocityMotor.RelativeTo = Enum.ActuatorRelativeTo.World
     velocityMotor.Parent = bolinha
 
-    local antiGrav = Instance.new("VectorForce")
-    antiGrav.Attachment0 = att
-    antiGrav.RelativeTo = Enum.ActuatorRelativeTo.World
-    antiGrav.ApplyAtCenterOfMass = true
+    local antiGrav = Instance.new("BodyForce")
     antiGrav.Force = Vector3.new(0, bolinha:GetMass() * workspace.Gravity, 0)
     antiGrav.Parent = bolinha
 end
 
--- Chamado sempre que o observador muda (personagem <-> orbe).
-local function observerChanged()
-    table.clear(movementHistory)
-    table.clear(visibleNow)
-    trackerAccumulator = TRACKER_INTERVAL -- atualiza radar e lista já no próximo frame
-end
-
-local pilotRoot, pilotRootWasAnchored, pilotDied = nil, false, nil
-
-local function stopPilot()
-    if not controlandoBolinha then return end
-    controlandoBolinha = false
-    direcaoVertical, verticalInput = 0, nil
-    if pilotDied then pilotDied:Disconnect(); pilotDied = nil end
-    if pilotRoot and pilotRoot.Parent then pilotRoot.Anchored = pilotRootWasAnchored end
-    pilotRoot = nil
-    mainBtn.Text = "ORBE\nPILOTAR"
-    mainBtn.TextColor3 = RED
-    upBtn.Visible, downBtn.Visible = false, false
-    local char = LocalPlayer.Character
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-    local cam = workspace.CurrentCamera
-    if cam and hum then cam.CameraSubject = hum end
-    observerChanged()
-end
-
-local function startPilot()
+mainBtn.MouseButton1Click:Connect(function()
+    if mainBtn:GetAttribute("WasDragged") then return end
     local char = LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-    if not root or not hum or hum.Health <= 0 then return end
-    createOrb()
-    pilotRoot, pilotRootWasAnchored = root, root.Anchored
-    root.Anchored = true
-    bolinha.CFrame = root.CFrame * CFrame.new(0, 4, -5)
-    controlandoBolinha = true
-    pilotDied = hum.Died:Connect(stopPilot)
-    mainBtn.Text = "RETURN"
-    mainBtn.TextColor3 = WHITE
-    upBtn.Visible, downBtn.Visible = true, true
-    local cam = workspace.CurrentCamera
-    if cam then cam.CameraSubject = bolinha end
-    observerChanged()
-end
+    if not root then return end
 
-local function togglePilot()
-    if controlandoBolinha then stopPilot() else startPilot() end
-end
-
-mainBtn.Activated:Connect(function()
-    if movedByDrag[mainBtn] then return end
-    togglePilot()
+    controlandoBolinha = not controlandoBolinha
+    if controlandoBolinha then
+        createOrb()
+        root.Anchored = true
+        bolinha.CFrame = root.CFrame * CFrame.new(0, 4, -5)
+        mainBtn.Text = "RETURN"
+        mainBtn.TextColor3 = WHITE
+        upBtn.Visible, downBtn.Visible = true, true
+        local cam = workspace.CurrentCamera
+        if cam then cam.CameraSubject = bolinha end
+    else
+        root.Anchored = false
+        mainBtn.Text = "ORBE\nPILOTAR"
+        mainBtn.TextColor3 = RED
+        upBtn.Visible, downBtn.Visible = false, false
+        direcaoVertical = 0
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local cam = workspace.CurrentCamera
+        if cam and hum then cam.CameraSubject = hum end
+    end
 end)
-track(LocalPlayer.CharacterRemoving, function() stopPilot() end)
 
 local function updateRadar(player, targetRoot, observerCFrame)
     local item = radarDots[player]
@@ -954,27 +882,13 @@ end
 
 -- [[ V27: AWARENESS CORE / LOCAL MEMORY / GHOST TRACE / HUD PROFILES ]]
 local awarenessPanel = frame(gui, "AwarenessCorePanel", UDim2.fromOffset(190, 118),
-    UDim2.new(0, 10, 1, -80), PANEL, 0.18)
-awarenessPanel.AnchorPoint = Vector2.new(0, 1)
+    UDim2.new(0, 10, 0.5, 120), PANEL, 0.18)
 stroke(awarenessPanel, RED, 1, 0.28)
 corner(awarenessPanel, 0.08)
 label(awarenessPanel, "AwarenessTitle", "SUPERIOR // AWARENESS", UDim2.new(1, -12, 0, 18), UDim2.fromOffset(7, 5), 9, WHITE, Enum.Font.GothamBold)
-local awarenessDragHandle = awarenessPanel:FindFirstChild("AwarenessTitle")
-if awarenessDragHandle then makeObjectDraggable(awarenessPanel, awarenessDragHandle) end
 local awarenessStatus = label(awarenessPanel, "AwarenessStatus", "ENVIRONMENT // INITIALIZING", UDim2.new(1, -12, 0, 16), UDim2.fromOffset(7, 25), 8, MUTED)
 local memoryStatus = label(awarenessPanel, "MemoryStatus", "MEMORY // 0 CHECKPOINTS", UDim2.new(1, -12, 0, 16), UDim2.fromOffset(7, 42), 8, MUTED)
 local profileStatus = label(awarenessPanel, "ProfileStatus", "PROFILE // STANDARD", UDim2.new(1, -12, 0, 16), UDim2.fromOffset(7, 59), 8, WHITE)
--- Mensagens com tempo mínimo no ecrã (antes eram substituídas no mesmo instante).
-local statusHoldUntil = 0
-local function setAwareness(text, color, holdSeconds)
-    if holdSeconds then
-        statusHoldUntil = os.clock() + holdSeconds
-    elseif os.clock() < statusHoldUntil then
-        return
-    end
-    awarenessStatus.Text = text
-    awarenessStatus.TextColor3 = color
-end
 local function coreButton(name, text, x, width)
     local b = Instance.new("TextButton")
     b.Name = name; b.Size = UDim2.fromOffset(width, 25); b.Position = UDim2.fromOffset(x, 86)
@@ -983,65 +897,40 @@ local function coreButton(name, text, x, width)
     b.Parent = awarenessPanel; corner(b, 0.18); stroke(b, RED, 1, 0.3)
     return b
 end
-local memoryButton = coreButton("SaveCheckpoint", "SAVE", 4, 40)
-local recallButton = coreButton("RecallCheckpoint", "RECALL", 50, 40)
-local profileButton = coreButton("CycleProfile", "PROFILE", 96, 40)
-local traceButton = coreButton("GhostTraceToggle", "TRACE", 142, 40)
+local memoryButton = coreButton("SaveCheckpoint", "SAVE POS", 7, 55)
+local profileButton = coreButton("CycleProfile", "PROFILE", 67, 55)
+local traceButton = coreButton("GhostTraceToggle", "TRACE OFF", 127, 55)
 local checkpoints = {}
 local profileNames = {"STANDARD", "EXPLORER", "COMPACT"}
 local profileIndex = 1
 local ghostTraceEnabled = false
 local ghostDots = {}
+local movementHistory = {}
 local lastCheckpoint = 0
+local visibleNow = {}
 local function updateProfile()
     local name = profileNames[profileIndex]
     profileStatus.Text = "PROFILE // " .. name
     if name == "COMPACT" then
-        awarenessPanel.Size = UDim2.fromOffset(190, 106)
-        memoryStatus.Visible = false
+        awarenessPanel.Size = UDim2.fromOffset(190, 96)
         memoryButton.Visible = false
-        recallButton.Visible = false
-        profileButton.Position = UDim2.fromOffset(37, 78)
-        traceButton.Position = UDim2.fromOffset(98, 78)
+        profileButton.Position = UDim2.fromOffset(37, 68)
+        traceButton.Position = UDim2.fromOffset(98, 68)
     else
         awarenessPanel.Size = UDim2.fromOffset(190, 118)
-        memoryStatus.Visible = true
         memoryButton.Visible = true
-        recallButton.Visible = true
-        memoryButton.Position = UDim2.fromOffset(4, 86)
-        recallButton.Position = UDim2.fromOffset(50, 86)
-        profileButton.Position = UDim2.fromOffset(96, 86)
-        traceButton.Position = UDim2.fromOffset(142, 86)
+        profileButton.Position = UDim2.fromOffset(67, 86)
+        traceButton.Position = UDim2.fromOffset(127, 86)
     end
 end
 memoryButton.Activated:Connect(function()
     local ch = LocalPlayer.Character
     local root = ch and ch:FindFirstChild("HumanoidRootPart")
-    if not root then
-        setAwareness("MEMORY // NO CHARACTER", MUTED, 2)
-        return
-    end
+    if not root then return end
     table.insert(checkpoints, {Position = root.Position, Time = os.clock()})
     if #checkpoints > 20 then table.remove(checkpoints, 1) end
     memoryStatus.Text = "MEMORY // " .. tostring(#checkpoints) .. " CHECKPOINTS"
-    setAwareness("MEMORY // POSITION SAVED", WHITE, 2)
 end)
-
-recallButton.Activated:Connect(function()
-    local checkpoint = checkpoints[#checkpoints]
-    if not checkpoint then
-        setAwareness("MEMORY // NO CHECKPOINT", MUTED, 2)
-        return
-    end
-    if not controlandoBolinha or not bolinha or not bolinha.Parent then
-        setAwareness("MEMORY // PILOT ORB TO RECALL", MUTED, 2)
-        return
-    end
-    bolinha.AssemblyLinearVelocity = Vector3.zero
-    bolinha.CFrame = CFrame.new(checkpoint.Position + Vector3.new(0, 3, 0))
-    setAwareness("MEMORY // ORB RECALLED", WHITE, 2)
-end)
-
 profileButton.Activated:Connect(function()
     profileIndex = profileIndex % #profileNames + 1
     updateProfile()
@@ -1076,9 +965,7 @@ hudToggle.ZIndex = 100
 hudToggle.Parent = gui
 corner(hudToggle, 0.2)
 stroke(hudToggle, RED, 1.2, 0.12)
-makeObjectDraggable(hudToggle)
 hudToggle.Activated:Connect(function()
-    if movedByDrag[hudToggle] then return end
     hudHidden = not hudHidden
     if hudHidden then
         table.clear(savedHudVisibility)
@@ -1093,15 +980,13 @@ hudToggle.Activated:Connect(function()
             if child and child.Parent == gui then child.Visible = wasVisible end
         end
         table.clear(savedHudVisibility)
-        upBtn.Visible, downBtn.Visible = controlandoBolinha, controlandoBolinha
-        trackerAccumulator = TRACKER_INTERVAL
     end
     hudToggle.Text = hudHidden and "SHOW" or "HIDE"
 end)
 
 
 -- SUPERIOR ORB // RADIAL COMMAND MENU (mobile-first, existing red/white/black theme)
-local radialOpen = false -- começa fechado; abre no botão ORB
+local radialOpen = true
 local radialMenu = Instance.new("Frame")
 radialMenu.Name = "SuperiorRadialMainMenu"
 radialMenu.Size = UDim2.fromOffset(292, 292)
@@ -1109,7 +994,6 @@ radialMenu.AnchorPoint = Vector2.new(0.5, 0.5)
 radialMenu.Position = UDim2.fromScale(0.5, 0.5)
 radialMenu.BackgroundTransparency = 1
 radialMenu.ZIndex = 80
-radialMenu.Visible = radialOpen
 radialMenu.Parent = gui
 
 local radialRing = Instance.new("Frame")
@@ -1142,23 +1026,6 @@ radialCore.Parent = radialMenu
 corner(radialCore, 1)
 stroke(radialCore, RED, 2.2, 0.05)
 
-local radialDragHandle = Instance.new("TextButton")
-radialDragHandle.Name = "RadialMenuDragHandle"
-radialDragHandle.Size = UDim2.fromOffset(104, 20)
-radialDragHandle.AnchorPoint = Vector2.new(0.5, 0.5)
-radialDragHandle.Position = UDim2.new(0.5, 0, 0, 10)
-radialDragHandle.BackgroundColor3 = BLACK
-radialDragHandle.BackgroundTransparency = 0.18
-radialDragHandle.Text = "COMMAND // MOVE"
-radialDragHandle.TextColor3 = WHITE
-radialDragHandle.TextSize = 8
-radialDragHandle.Font = Enum.Font.GothamBold
-radialDragHandle.ZIndex = 85
-radialDragHandle.Parent = radialMenu
-corner(radialDragHandle, 0.35)
-stroke(radialDragHandle, RED, 1, 0.15)
-makeObjectDraggable(radialMenu, radialDragHandle)
-
 local radialLauncher = Instance.new("TextButton")
 radialLauncher.Name = "RadialMenuLauncher"
 radialLauncher.Size = UDim2.fromOffset(48, 48)
@@ -1176,21 +1043,12 @@ corner(radialLauncher, 1)
 stroke(radialLauncher, RED, 2, 0.08)
 
 local radialItems = {
-    {name = "PILOT", action = togglePilot},
-    {name = "RADAR", action = function()
-        right.Visible = true
-        setAwareness("LOCATION // RADAR ACTIVE", WHITE, 2)
-    end},
-    {name = "TRACK", action = function() left.Visible = true end},
-    {name = "DATA", action = function() infoPanel.Visible = true end},
-    {name = "CORE", action = function() awarenessPanel.Visible = true end},
-    {name = "TRACE", action = function()
-        awarenessPanel.Visible = true
-        ghostTraceEnabled = true
-        traceButton.Text = "TRACE ON"
-        for _, dot in ipairs(ghostDots) do dot.Visible = true end
-        setAwareness("TRACE // ACTIVE", RED, 2)
-    end},
+    {name = "PILOT", action = function() mainBtn:Activate() end},
+    {name = "RADAR", action = function() right.Visible = not right.Visible end},
+    {name = "TRACK", action = function() left.Visible = not left.Visible end},
+    {name = "DATA", action = function() infoPanel.Visible = not infoPanel.Visible end},
+    {name = "CORE", action = function() awarenessPanel.Visible = not awarenessPanel.Visible end},
+    {name = "TRACE", action = function() traceButton:Activate() end},
 }
 
 for index, item in ipairs(radialItems) do
@@ -1210,33 +1068,8 @@ for index, item in ipairs(radialItems) do
     node.Font = Enum.Font.GothamBold
     node.ZIndex = 84
     node.Parent = radialMenu
-    -- Each command receives a distinct geometric silhouette, all in the HUD palette.
-    local shapes = {
-        {radius = 1, rotation = 0, stroke = 2.0},       -- PILOT: circle
-        {radius = 0.12, rotation = 0, stroke = 1.8},    -- RADAR: square
-        {radius = 0.48, rotation = 0, stroke = 1.5},    -- TRACK: rounded capsule
-        {radius = 0.08, rotation = 0, stroke = 1.7},    -- DATA: technical square
-        {radius = 0.28, rotation = 0, stroke = 2.1},   -- CORE: rounded core
-        {radius = 1, rotation = 0, stroke = 1.8},      -- TRACE: circular pulse
-    }
-    local shape = shapes[index]
-    corner(node, shape.radius)
-    node.Rotation = shape.rotation
-    stroke(node, index == 5 and WHITE or RED, shape.stroke, 0.10)
-    if index == 2 then
-        node.Text = "◇\nRADAR"
-    elseif index == 3 then
-        node.Text = "▱\nTRACK"
-    elseif index == 4 then
-        node.Text = "▦\nDATA"
-    elseif index == 5 then
-        node.Text = "⬡\nCORE"
-    elseif index == 6 then
-        node.Text = "◎\nTRACE"
-    else
-        node.Text = "●\nPILOT"
-    end
-    node.TextSize = 9
+    corner(node, 0.35)
+    stroke(node, RED, 1.6, 0.12)
     node.Activated:Connect(item.action)
 end
 
@@ -1249,163 +1082,13 @@ radialLauncher.Activated:Connect(function()
     radialMenu.Visible = radialOpen
 end)
 
--- ===== ESCALA PARA ECRÃS PEQUENOS (desktop fica igual) =====
-do
-    local scaled = {}
-    for object, minimum in pairs({
-        [left] = 0.6, [right] = 0.6, [center] = 0.6, [awarenessPanel] = 0.7,
-        [infoPanel] = 0.75, [speedPanel] = 0.8, [radialMenu] = 0.85,
-    }) do
-        local uiScale = Instance.new("UIScale")
-        uiScale.Parent = object
-        scaled[uiScale] = minimum
-    end
-    local compact = false
-    local function applyScale()
-        local size = gui.AbsoluteSize
-        if size.X <= 0 or size.Y <= 0 then return end
-        -- Ecrãs baixos (telemóvel deitado): o minimapa sobe e o painel awareness passa para o lado da lista.
-        -- Só reposiciona quando muda de tipo de ecrã, para não desfazer o que arrastaste.
-        local isCompact = size.Y < 500
-        if isCompact ~= compact then
-            compact = isCompact
-            right.AnchorPoint = Vector2.new(1, compact and 0 or 0.5)
-            right.Position = compact and UDim2.new(1, -100, 0, 10) or UDim2.new(1, -18, 0.5, 0)
-            awarenessPanel.Position = compact and UDim2.new(0, 150, 1, -80) or UDim2.new(0, 10, 1, -80)
-        end
-        local factor = math.min(size.X / 1000, size.Y / 640)
-        for uiScale, minimum in pairs(scaled) do
-            uiScale.Scale = math.clamp(factor, minimum, 1)
-        end
-    end
-    track(gui:GetPropertyChangedSignal("AbsoluteSize"), applyScale)
-    applyScale()
-end
-
--- ===== RADAR, LISTA E MARCADORES =====
 local fpsSmoothed = 60
+local trackerAccumulator = 0
 local telemetryAccumulator = 0
 local cachedPingText = "--"
-
-local function flatDirection(vector, fallback)
-    local flat = Vector3.new(vector.X, 0, vector.Z)
-    if flat.Magnitude < 0.001 then flat = Vector3.new(fallback.X, 0, fallback.Z) end
-    if flat.Magnitude < 0.001 then return Vector3.new(0, 0, -1) end
-    return flat.Unit
-end
-
-local function truncateName(text, maxChars)
-    local cut = utf8.offset(text, maxChars + 1) -- não parte acentos nem emojis a meio
-    return cut and string.sub(text, 1, cut - 1) or text
-end
-
-local function hideMarkers()
-    for _, marker in pairs(markers) do
-        marker.Root = nil
-        marker.Frame.Visible = false
-    end
-end
-
-local function placeMarker(camera, marker)
-    local root = marker.Root
-    if hudHidden or not root or not root.Parent then
-        marker.Frame.Visible = false
-        return
-    end
-    local screenPos, onScreen = camera:WorldToViewportPoint(root.Position + Vector3.new(0, 3, 0))
-    local visible = onScreen and screenPos.Z > 0
-    marker.Frame.Visible = visible
-    if visible then
-        marker.Frame.Position = UDim2.fromOffset(screenPos.X - 58, screenPos.Y - 31)
-    end
-end
-
-local function updateTracker(camera, observerCFrame)
-    local observerPosition = observerCFrame.Position
-    local count, visibleCount = 0, 0
-    local nearestPlayer, nearestRoot, nearestHum, nearestDistance
-    for player, marker in pairs(markers) do
-        local targetChar = player.Character
-        local targetRoot = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
-        local hum = targetChar and targetChar:FindFirstChildOfClass("Humanoid")
-        local row = rows[player]
-
-        if targetRoot and hum and hum.Health > 0 then
-            count += 1
-            local dist = (targetRoot.Position - observerPosition).Magnitude
-            if not nearestDistance or dist < nearestDistance then
-                nearestPlayer, nearestRoot, nearestHum, nearestDistance = player, targetRoot, hum, dist
-            end
-            if row then
-                row.Distance.Text = string.format("%d st", math.floor(dist + 0.5))
-            end
-
-            local screenPos, onScreen = camera:WorldToViewportPoint(targetRoot.Position + Vector3.new(0, 3, 0))
-            if onScreen and screenPos.Z > 0 and clearSight(targetChar, targetRoot) then
-                visibleCount += 1
-                if not visibleNow[player] then
-                    setAwareness("ENVIRONMENT // NEW CONTACT", RED, 1.5)
-                end
-                visibleNow[player] = true
-                marker.Root = targetRoot
-                marker.Name.Text = player.DisplayName
-                marker.Distance.Text = string.format("%d studs", math.floor(dist + 0.5))
-            else
-                visibleNow[player] = nil
-                marker.Root = nil
-            end
-            updateRadar(player, targetRoot, observerCFrame)
-        else
-            marker.Root = nil
-            visibleNow[player] = nil
-            if row then row.Distance.Text = "NO SIGNAL" end
-            if radarDots[player] then
-                radarDots[player].Dot.Visible = false
-                radarDots[player].Name.Visible = false
-            end
-        end
-    end
-
-    -- Keep every radar dot, but show only the four closest labels to prevent overlap.
-    local rankedRadar = {}
-    for _, item in pairs(radarDots) do
-        if item.Dot.Visible then table.insert(rankedRadar, item) end
-    end
-    table.sort(rankedRadar, function(a, b) return a.Distance < b.Distance end)
-    for index, item in ipairs(rankedRadar) do
-        item.Name.Visible = index <= RADAR_NAME_LIMIT
-    end
-
-    if visibleCount == 0 then
-        setAwareness("ENVIRONMENT // CLEAR", MUTED)
-    else
-        setAwareness("VISIBLE CONTACTS // " .. tostring(visibleCount), RED)
-    end
-    playerCount.Text = "PLAYERS: " .. tostring(count)
-
-    if nearestPlayer and nearestRoot and nearestHum then
-        compassReadout.Text = "COMPASS // " .. compassDirection(observerPosition, nearestRoot.Position)
-        analysisReadout.Text = string.format("ANALYSIS // %s %d%%", truncateName(nearestPlayer.DisplayName, 10),
-            math.floor((nearestHum.Health / math.max(nearestHum.MaxHealth, 1)) * 100 + 0.5))
-        motionReadout.Text = string.format("MOTION // %.1f ST/S", nearestRoot.AssemblyLinearVelocity.Magnitude)
-        local status = friendStatus(nearestPlayer)
-        friendReadout.Text = "FRIEND // " .. (status == true and "YES" or status == false and "NO"
-            or status == "pending" and "CHECKING" or "UNKNOWN")
-        friendReadout.TextColor3 = status == true and WHITE or status == false and RED or MUTED
-    else
-        compassReadout.Text = "COMPASS // NO CONTACT"
-        analysisReadout.Text = "ANALYSIS // --"
-        motionReadout.Text = "MOTION // --"
-        friendReadout.Text = "FRIEND // NO CONTACT"
-        friendReadout.TextColor3 = MUTED
-    end
-end
-
-track(RunService.RenderStepped, function(dt)
-    if dt > 0 then fpsSmoothed = fpsSmoothed * 0.9 + (1 / dt) * 0.1 end
-    local sweep = math.rad((os.clock() * 95) % 360)
-    scanSweep.Position = UDim2.new(0.5, math.cos(sweep) * 36, 0.5, math.sin(sweep) * 36)
-    scanSweep.Rotation = math.deg(sweep)
+RunService.RenderStepped:Connect(function(dt)
+    if dt and dt > 0 then fpsSmoothed = fpsSmoothed * 0.9 + (1 / dt) * 0.1 end
+    scanSweep.Rotation = (os.clock() * 95) % 360
     local scanRotation = (os.clock() * 22) % 360
     for index, spoke in ipairs(scanSpokes) do
         local angle = (index - 1) * 30 + scanRotation
@@ -1417,69 +1100,135 @@ track(RunService.RenderStepped, function(dt)
     local camera = workspace.CurrentCamera
     local char = LocalPlayer.Character
     local myRoot = char and char:FindFirstChild("HumanoidRootPart")
+    if not camera or not myRoot then return end
 
-    -- Se a orbe se perder durante a pilotagem, devolve o controlo ao personagem.
-    if controlandoBolinha and not (bolinha and bolinha.Parent) then stopPilot() end
-
-    if not camera or not myRoot then
-        hideMarkers() -- sem isto os marcadores ficavam parados no ecrã durante o respawn
-        for _, dot in ipairs(ghostDots) do dot.Visible = false end
-        return
-    end
-
-    -- Radar e proximidade usam o observador ativo: a orbe (virada como a câmara) ou o personagem.
-    local piloting = controlandoBolinha
-    local observerPosition = piloting and bolinha.Position or myRoot.Position
-    local heading
-    if piloting then
-        heading = flatDirection(camera.CFrame.LookVector, camera.CFrame.UpVector)
-    else
-        heading = flatDirection(myRoot.CFrame.LookVector, myRoot.CFrame.UpVector)
-    end
-    local observerCFrame = CFrame.lookAt(observerPosition, observerPosition + heading)
+    -- V27.1: radar and proximity use the active observer (orb while piloting).
+    -- Character root remains available for character-only visuals and orb follow behavior.
+    local observerCFrame = (controlandoBolinha and bolinha and bolinha.Parent)
+        and bolinha.CFrame or myRoot.CFrame
+    local observerPosition = observerCFrame.Position
 
     -- Keep a short local movement history for the optional on-screen ghost trace.
     if os.clock() - lastCheckpoint >= 0.22 then
         lastCheckpoint = os.clock()
-        table.insert(movementHistory, observerPosition)
+        table.insert(movementHistory, myRoot.Position)
         if #movementHistory > 12 then table.remove(movementHistory, 1) end
     end
-    for i, dot in ipairs(ghostDots) do
-        local pos = ghostTraceEnabled and not hudHidden and movementHistory[i]
-        if pos then
-            local projected, onScreen = camera:WorldToViewportPoint(pos + Vector3.new(0, 1.5, 0))
-            dot.Visible = onScreen and projected.Z > 0
-            if dot.Visible then dot.Position = UDim2.fromOffset(projected.X - 2, projected.Y - 2) end
-            dot.BackgroundTransparency = 0.15 + (1 - i / 12) * 0.7 -- o ponto mais antigo fica mais apagado
-        else
-            dot.Visible = false
+    if ghostTraceEnabled then
+        for i, dot in ipairs(ghostDots) do
+            local pos = movementHistory[i]
+            if pos then
+                local projected, onScreen = camera:WorldToViewportPoint(pos + Vector3.new(0, 1.5, 0))
+                dot.Visible = onScreen and projected.Z > 0
+                if dot.Visible then dot.Position = UDim2.fromOffset(projected.X - 2, projected.Y - 2) end
+                dot.BackgroundTransparency = 0.15 + (i / 12) * 0.7
+            else dot.Visible = false end
         end
+    else
+        for _, dot in ipairs(ghostDots) do dot.Visible = false end
     end
 
     trackerAccumulator += dt
-    if trackerAccumulator >= TRACKER_INTERVAL then
-        trackerAccumulator %= TRACKER_INTERVAL
-        updateTracker(camera, observerCFrame)
-    end
-    -- A posição dos marcadores segue a câmara em todos os frames; só o raycast é espaçado.
-    for _, marker in pairs(markers) do
-        placeMarker(camera, marker)
-    end
-
     telemetryAccumulator += dt
+    if trackerAccumulator >= 0.25 then
+        trackerAccumulator %= 0.25
+        local count = 0
+        local visibleCount = 0
+        local nearestPlayer, nearestRoot, nearestHum, nearestDistance
+        for player, marker in pairs(markers) do
+            local targetChar = player.Character
+            local targetRoot = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
+            local hum = targetChar and targetChar:FindFirstChildOfClass("Humanoid")
+            local row = rows[player]
+
+            if targetRoot and hum and hum.Health > 0 then
+                count += 1
+                local dist = (targetRoot.Position - observerPosition).Magnitude
+                if not nearestDistance or dist < nearestDistance then
+                    nearestPlayer, nearestRoot, nearestHum, nearestDistance = player, targetRoot, hum, dist
+                end
+                if row then
+                    row.Distance.Text = string.format("%d st", math.floor(dist + 0.5))
+                end
+
+                local screenPos, onScreen = camera:WorldToViewportPoint(targetRoot.Position + Vector3.new(0, 3, 0))
+                local visible = onScreen and screenPos.Z > 0 and clearSight(targetChar, targetRoot)
+                marker.Frame.Visible = visible
+                if visible then
+                    visibleCount += 1
+                    if not visibleNow[player] then
+                        awarenessStatus.Text = "ENVIRONMENT // NEW CONTACT"
+                        awarenessStatus.TextColor3 = RED
+                    end
+                    visibleNow[player] = true
+                    marker.Frame.Position = UDim2.fromOffset(screenPos.X - 58, screenPos.Y - 31)
+                    marker.Name.Text = player.DisplayName
+                    marker.Distance.Text = string.format("%d studs", math.floor(dist + 0.5))
+                else
+                    visibleNow[player] = nil
+                end
+                updateRadar(player, targetRoot, observerCFrame)
+            else
+                marker.Frame.Visible = false
+                visibleNow[player] = nil
+                if row then row.Distance.Text = "NO SIGNAL" end
+                if radarDots[player] then
+                    radarDots[player].Dot.Visible = false
+                    radarDots[player].Name.Visible = false
+                end
+            end
+        end
+        -- Keep every radar dot, but show only the four closest labels to prevent overlap.
+        local rankedRadar = {}
+        for player, item in pairs(radarDots) do
+            if item.Dot.Visible then
+                table.insert(rankedRadar, {Player = player, Item = item, Distance = item.Distance})
+            end
+        end
+        table.sort(rankedRadar, function(a, b) return a.Distance < b.Distance end)
+        for index, entry in ipairs(rankedRadar) do
+            entry.Item.Name.Visible = index <= RADAR_NAME_LIMIT
+        end
+        if visibleCount == 0 then
+            awarenessStatus.Text = "ENVIRONMENT // CLEAR"
+            awarenessStatus.TextColor3 = MUTED
+        else
+            awarenessStatus.Text = "VISIBLE CONTACTS // " .. tostring(visibleCount)
+            awarenessStatus.TextColor3 = RED
+        end
+        playerCount.Text = "PLAYERS: " .. tostring(count)
+        list.CanvasSize = UDim2.new(0, 0, 0, listLayout.AbsoluteContentSize.Y + 4)
+        if nearestPlayer and nearestRoot and nearestHum then
+            local speed = nearestRoot.AssemblyLinearVelocity.Magnitude
+            local direction = compassDirection(observerPosition, nearestRoot.Position)
+            compassReadout.Text = "PROXIMITY COMPASS  //  " .. direction
+            analysisReadout.Text = string.format("ANALYSIS  //  %s  %d%%", string.sub(nearestPlayer.DisplayName, 1, 10), math.floor((nearestHum.Health / math.max(nearestHum.MaxHealth, 1)) * 100 + 0.5))
+            motionReadout.Text = string.format("MOTION  //  %.1f ST/S", speed)
+            friendReadout.Text = isFriend(nearestPlayer) and "FRIEND LINK  //  FRIEND" or "FRIEND LINK  //  NOT FRIEND"
+            friendReadout.TextColor3 = isFriend(nearestPlayer) and WHITE or RED
+        else
+            compassReadout.Text = "PROXIMITY COMPASS  //  NO CONTACT"
+            analysisReadout.Text = "ANALYSIS  //  --"
+            motionReadout.Text = "MOTION  //  --"
+            friendReadout.Text = "FRIEND LINK  //  NO CONTACT"
+            friendReadout.TextColor3 = MUTED
+        end
+    end
     if telemetryAccumulator >= 0.75 then
         telemetryAccumulator %= 0.75
         pcall(function()
-            local item = Stats.Network.ServerStatsItem["Data Ping"]
+            local stats = game:GetService("Stats")
+            local item = stats.Network.ServerStatsItem["Data Ping"]
             if item then cachedPingText = tostring(math.floor(item:GetValue())) .. " ms" end
         end)
         local fpsValue = math.floor(fpsSmoothed + 0.5)
         local activeMode = controlandoBolinha and "PILOT ACTIVE" or "SCAN ACTIVE"
         diagnosticsReadout.Text = string.format("DIAGNOSTICS  //  FPS %d  |  PING %s  |  %s", fpsValue, cachedPingText, activeMode)
         diagnosticsReadout.TextColor3 = fpsValue < 25 and RED or (fpsValue < 45 and Color3.fromRGB(235, 175, 65) or WHITE)
+
     end
 
-    if controlandoBolinha and velocityMotor then
+    if controlandoBolinha and bolinha and bolinha.Parent and velocityMotor then
         local hum = char:FindFirstChildOfClass("Humanoid")
         local move = hum and hum.MoveDirection or Vector3.zero
         velocityMotor.VectorVelocity = move * velocidadeVoo + Vector3.new(0, direcaoVertical * velocidadeVoo, 0)
@@ -1499,12 +1248,4 @@ track(RunService.RenderStepped, function(dt)
     end
 end)
 
--- ===== LIMPEZA: corre quando a interface é destruída (reexecução ou remoção) =====
-track(gui.Destroying, function()
-    stopPilot()
-    for _, connection in ipairs(connections) do connection:Disconnect() end
-    table.clear(connections)
-    if bolinha then bolinha:Destroy() end
-end)
-
-print("[SUPERIOR ORB " .. VERSION .. "] pronto")
+print("[SUPERIOR ORB V28] Octavius Core + red/white/black radial command menu ready")
