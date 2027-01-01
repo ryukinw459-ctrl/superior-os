@@ -164,15 +164,19 @@ end
 -- ANIMATION SYSTEM: short, optional holographic transitions.
 local animationsEnabled = true
 local function animateIn(obj, duration)
-    if not animationsEnabled or not obj or not obj.Parent then
-        if obj then obj.Visible = true end
+    if not obj or not obj.Parent then return end
+    if obj:GetAttribute("BaseBackgroundTransparency") == nil then
+        obj:SetAttribute("BaseBackgroundTransparency", obj.BackgroundTransparency)
+    end
+    local baseTransparency = obj:GetAttribute("BaseBackgroundTransparency")
+    obj.Visible = true
+    if not animationsEnabled then
+        obj.BackgroundTransparency = baseTransparency
         return
     end
-    obj.Visible = true
-    local original = obj.BackgroundTransparency
     obj.BackgroundTransparency = 1
     local tween = TweenService:Create(obj, TweenInfo.new(duration or 0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
-        BackgroundTransparency = original
+        BackgroundTransparency = baseTransparency
     })
     tween:Play()
 end
@@ -180,12 +184,19 @@ local function animateToggle(obj)
     if not obj then return end
     if obj.Visible then
         if animationsEnabled then
+            if obj:GetAttribute("BaseBackgroundTransparency") == nil then
+                obj:SetAttribute("BaseBackgroundTransparency", obj.BackgroundTransparency)
+            end
+            local baseTransparency = obj:GetAttribute("BaseBackgroundTransparency")
             local tween = TweenService:Create(obj, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
                 BackgroundTransparency = 1
             })
             tween:Play()
             tween.Completed:Once(function()
-                if obj and obj.Parent then obj.Visible = false end
+                if obj and obj.Parent then
+                    obj.Visible = false
+                    obj.BackgroundTransparency = baseTransparency
+                end
             end)
         else
             obj.Visible = false
@@ -1006,6 +1017,15 @@ local profileIndex = 1
 local ghostTraceEnabled = false
 local ghostDots = {}
 local movementHistory = {}
+local tracePanel = frame(gui, "TraceFeaturePanel", UDim2.fromOffset(190, 62),
+    UDim2.new(0.5, -95, 0, 42), PANEL, 0.14)
+corner(tracePanel, 0.1)
+stroke(tracePanel, RED, 1.2, 0.15)
+label(tracePanel, "TracePanelTitle", "TRACE // LOCAL HISTORY", UDim2.new(1, -12, 0, 18),
+    UDim2.fromOffset(8, 5), 9, RED, Enum.Font.GothamBold)
+local tracePanelStatus = label(tracePanel, "TracePanelStatus", "STATUS // STANDBY",
+    UDim2.new(1, -12, 0, 16), UDim2.fromOffset(8, 29), 8, WHITE)
+tracePanel.Visible = false
 local lastCheckpoint = 0
 local visibleNow = {}
 local function updateProfile()
@@ -1040,6 +1060,8 @@ end)
 local function toggleGhostTrace()
     if traceButton:GetAttribute("WasDragged") then return end
     ghostTraceEnabled = not ghostTraceEnabled
+    tracePanelStatus.Text = ghostTraceEnabled and "STATUS // RECORDING LOCAL PATH" or "STATUS // STANDBY"
+    animateToggle(tracePanel)
     traceButton.Text = ghostTraceEnabled and "TRACE ON" or "TRACE OFF"
     traceButton.TextColor3 = ghostTraceEnabled and RED or WHITE
     traceButton.BackgroundTransparency = ghostTraceEnabled and 0.02 or 0.12
