@@ -1,9 +1,9 @@
--- [[ SUPERIOR ORB V30 - OCTAVIUS DYNAMIC GEOMETRIC COMMAND SYSTEM ]]
+-- [[ SUPERIOR ORB V31 - OCTAVIUS DYNAMIC GEOMETRIC COMMAND SYSTEM ]]
 -- LocalScript para o teu próprio jogo: StarterPlayer > StarterPlayerScripts.
 -- Requer o Script "SuperiorOrbAccess" em ServerScriptService, que decide quem vê o HUD.
 -- HUD local, lista e minimapa de jogadores, marcadores com linha de visão e orbe pilotável.
 
-local VERSION = "V30"
+local VERSION = "V31"
 
 if not game:IsLoaded() then game.Loaded:Wait() end
 
@@ -12,6 +12,10 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Stats = game:GetService("Stats")
 local LocalPlayer = Players.LocalPlayer
+while not LocalPlayer do
+    Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+    LocalPlayer = Players.LocalPlayer
+end
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 -- ===== ACESSO: o HUD só arranca se o servidor do jogo autorizar =====
@@ -330,6 +334,11 @@ local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, co
     end
 
     toggle.Activated:Connect(function()
+        -- Se o gesto moveu o painel, não interpretar a libertação como um toque de colapso.
+        if movedByDrag[panel] then
+            movedByDrag[panel] = nil
+            return
+        end
         expanded = not expanded
         if expanded then
             panel.Size = expandedSize
@@ -546,7 +555,8 @@ local function friendStatus(player)
                 friendCache[userId] = result == true
             else
                 friendCache[userId] = "unknown"
-                task.delay(30, function()
+                -- Backoff simples: evita repetir pedidos de rede a cada 30 s em ligações fracas.
+                task.delay(120, function()
                     if friendCache[userId] == "unknown" then friendCache[userId] = nil end
                 end)
             end
@@ -690,7 +700,7 @@ speedHitArea.Text = ""
 speedHitArea.ZIndex = 3
 speedHitArea.Parent = speedPanel
 speedHitArea.InputBegan:Connect(function(input)
-    if isPress(input) then
+    if isPress(input) and not sliderInput then
         sliderInput = input
         setOrbSpeedFromX(input.Position.X)
     end
@@ -701,7 +711,7 @@ speedKnob.Position = UDim2.new(initialSpeedAlpha, 0, 0.5, 0)
 
 local function bindVertical(button, value)
     button.InputBegan:Connect(function(input)
-        if isPress(input) then
+        if isPress(input) and not verticalInput then
             verticalInput = input
             direcaoVertical = value
         end
@@ -793,7 +803,24 @@ rayParams.IgnoreWater = true
 
 local function clearSight(targetCharacter, targetRoot)
     local camera = workspace.CurrentCamera
-    rayParams.FilterDescendantsInstances = {LocalPlayer.Character, targetCharacter, bolinha}
+    if not camera or not targetCharacter or not targetCharacter.Parent or not targetRoot or not targetRoot.Parent then
+        return false
+    end
+
+    -- Nunca incluir nil nem referências a instâncias já destruídas no filtro.
+    local filter = {}
+    local localCharacter = LocalPlayer.Character
+    if localCharacter and localCharacter.Parent then
+        table.insert(filter, localCharacter)
+    end
+    if targetCharacter.Parent then
+        table.insert(filter, targetCharacter)
+    end
+    if bolinha and bolinha.Parent then
+        table.insert(filter, bolinha)
+    end
+    rayParams.FilterDescendantsInstances = filter
+
     local direction = targetRoot.Position - camera.CFrame.Position
     return workspace:Raycast(camera.CFrame.Position, direction, rayParams) == nil
 end
@@ -956,9 +983,10 @@ local function coreButton(name, text, x, width)
     b.Parent = awarenessPanel; corner(b, 0.18); stroke(b, RED, 1, 0.3)
     return b
 end
-local memoryButton = coreButton("SaveCheckpoint", "SAVE POS", 7, 55)
-local profileButton = coreButton("CycleProfile", "PROFILE", 67, 55)
-local traceButton = coreButton("GhostTraceToggle", "TRACE OFF", 127, 55)
+local memoryButton = coreButton("SaveCheckpoint", "SAVE", 4, 40)
+local recallButton = coreButton("RecallCheckpoint", "RECALL", 50, 40)
+local profileButton = coreButton("CycleProfile", "PROFILE", 96, 40)
+local traceButton = coreButton("GhostTraceToggle", "TRACE", 142, 40)
 local checkpoints = {}
 local profileNames = {"STANDARD", "EXPLORER", "COMPACT"}
 local profileIndex = 1
@@ -970,24 +998,50 @@ local function updateProfile()
     profileStatus.Text = "PROFILE // " .. name
     if name == "COMPACT" then
         awarenessPanel.Size = UDim2.fromOffset(190, 106)
+        memoryStatus.Visible = false
         memoryButton.Visible = false
+        recallButton.Visible = false
         profileButton.Position = UDim2.fromOffset(37, 78)
         traceButton.Position = UDim2.fromOffset(98, 78)
     else
         awarenessPanel.Size = UDim2.fromOffset(190, 118)
+        memoryStatus.Visible = true
         memoryButton.Visible = true
-        profileButton.Position = UDim2.fromOffset(67, 86)
-        traceButton.Position = UDim2.fromOffset(127, 86)
+        recallButton.Visible = true
+        memoryButton.Position = UDim2.fromOffset(4, 86)
+        recallButton.Position = UDim2.fromOffset(50, 86)
+        profileButton.Position = UDim2.fromOffset(96, 86)
+        traceButton.Position = UDim2.fromOffset(142, 86)
     end
 end
 memoryButton.Activated:Connect(function()
     local ch = LocalPlayer.Character
     local root = ch and ch:FindFirstChild("HumanoidRootPart")
-    if not root then return end
+    if not root then
+        setAwareness("MEMORY // NO CHARACTER", MUTED, 2)
+        return
+    end
     table.insert(checkpoints, {Position = root.Position, Time = os.clock()})
     if #checkpoints > 20 then table.remove(checkpoints, 1) end
     memoryStatus.Text = "MEMORY // " .. tostring(#checkpoints) .. " CHECKPOINTS"
+    setAwareness("MEMORY // POSITION SAVED", WHITE, 2)
 end)
+
+recallButton.Activated:Connect(function()
+    local checkpoint = checkpoints[#checkpoints]
+    if not checkpoint then
+        setAwareness("MEMORY // NO CHECKPOINT", MUTED, 2)
+        return
+    end
+    if not controlandoBolinha or not bolinha or not bolinha.Parent then
+        setAwareness("MEMORY // PILOT ORB TO RECALL", MUTED, 2)
+        return
+    end
+    bolinha.AssemblyLinearVelocity = Vector3.zero
+    bolinha.CFrame = CFrame.new(checkpoint.Position + Vector3.new(0, 3, 0))
+    setAwareness("MEMORY // ORB RECALLED", WHITE, 2)
+end)
+
 profileButton.Activated:Connect(function()
     profileIndex = profileIndex % #profileNames + 1
     updateProfile()
