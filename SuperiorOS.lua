@@ -293,7 +293,7 @@ local function animateIn(obj, duration)
     if not obj or not obj.Parent then return end
     -- Reuse the last known resting position if an earlier transition was interrupted.
     local previousState = animationStates[obj]
-    local targetPosition = previousState and previousState.Position or obj.Position
+    local targetPosition = hudPositionMemory[obj] or (previousState and previousState.Position) or obj.Position
     nextAnimationToken(obj)
     obj.Visible = true
     if not animationsEnabled then
@@ -321,7 +321,7 @@ local function animateToggle(obj)
             return
         end
         local previousState = animationStates[obj]
-        local targetPosition = previousState and previousState.Position or obj.Position
+        local targetPosition = hudPositionMemory[obj] or (previousState and previousState.Position) or obj.Position
         local token = nextAnimationToken(obj)
         local scale = obj:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
         scale.Parent = obj
@@ -787,6 +787,7 @@ telemetryInputService.InputChanged:Connect(function(input)
             telemetryStartPosition.X.Scale, telemetryStartPosition.X.Offset + delta.X,
             telemetryStartPosition.Y.Scale, telemetryStartPosition.Y.Offset + delta.Y
         )
+        rememberHudPosition(infoPanel)
     end
 end)
 
@@ -976,6 +977,7 @@ UserInputService.InputChanged:Connect(function(input)
         local delta = input.Position - speedPointerStart
         speedPanel.Position = UDim2.new(speedPanelStart.X.Scale, speedPanelStart.X.Offset + delta.X,
             speedPanelStart.Y.Scale, speedPanelStart.Y.Offset + delta.Y)
+        rememberHudPosition(speedPanel)
     end
 end)
 local speedTitle = label(speedPanel, "OrbSpeedTitle", "SPEED // 45",
@@ -1776,4 +1778,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
 end
 
 -- V28.8: only the TRACE history panel is draggable; radial controls stay fixed.
-print("[SUPERIOR ORB V28.12 DYNAMIC] Per-panel responsive scale + HUD position memory + radial launcher drag")
+print("[SUPERIOR ORB V28.14 DYNAMIC] Persistent drag positions for telemetry, speed panel, controls + radial launcher")
