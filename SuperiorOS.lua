@@ -41,24 +41,43 @@ gui.Parent = PlayerGui
 
 -- V28.10 RESPONSIVE PRESENTATION LAYER (visual-only).
 -- Keeps the HUD readable across phone/tablet/desktop viewports.
-local hudScale = Instance.new("UIScale")
-hudScale.Name = "SuperiorResponsiveScale"
-hudScale.Scale = 1
-hudScale.Parent = gui
-
+-- Responsive scale applied to each top-level GUI object (UIScale belongs under GuiObject).
+local hudScales = {}
 local function updateHudScale()
     local camera = workspace.CurrentCamera
     if not camera then return end
     local viewport = camera.ViewportSize
-    -- Scale from width only: short landscape height must not shrink the whole HUD.
-    -- Keep a generous floor on phones so controls remain comfortably touch-sized.
-    local fit = viewport.X / 900
-    hudScale.Scale = math.clamp(fit, 0.92, 1.12)
+    local scaleValue = math.clamp(viewport.X / 780, 1, 1.16)
+    for _, child in ipairs(gui:GetChildren()) do
+        if child:IsA("GuiObject") and not child.Name:match("^Vignette") then
+            local scaler = hudScales[child]
+            if not scaler or scaler.Parent ~= child then
+                scaler = Instance.new("UIScale")
+                scaler.Name = "SuperiorResponsiveScale"
+                scaler.Parent = child
+                hudScales[child] = scaler
+            end
+            scaler.Scale = scaleValue
+        end
+    end
 end
 
 updateHudScale()
+gui.ChildAdded:Connect(function(child)
+    if child:IsA("GuiObject") then task.defer(updateHudScale) end
+end)
 if workspace.CurrentCamera then
     workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateHudScale)
+end
+
+-- HUD position memory: retain manually moved controls across HIDE/SHOW.
+local hudPositionMemory = {}
+local function rememberHudPosition(obj)
+    if obj and obj.Parent and obj:IsA("GuiObject") then hudPositionMemory[obj] = obj.Position end
+end
+local function restoreHudPosition(obj)
+    local saved = hudPositionMemory[obj]
+    if saved and obj and obj.Parent then obj.Position = saved end
 end
 
 -- SOFT EDGE VIGNETTE: four subtle fades, no stacked corner overlays.
@@ -866,6 +885,7 @@ local function tornarMovel(button)
                     startPosition.X.Scale, startPosition.X.Offset + delta.X,
                     startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
                 )
+                rememberHudPosition(button)
             end
         end
     end)
@@ -1350,6 +1370,7 @@ hudToggle.Activated:Connect(function()
     else
         for child, wasVisible in pairs(savedHudVisibility) do
             if child and child.Parent == gui and wasVisible then
+                restoreHudPosition(child)
                 animateIn(child, 0.30)
             end
         end
@@ -1461,6 +1482,9 @@ radialLauncher.Activated:Connect(function()
     radialOpen = not radialOpen
     if radialOpen then animateIn(radialMenu, 0.28) else animateToggle(radialMenu) end
 end)
+-- Only the ORB launcher itself is draggable; radial menu entries remain fixed.
+tornarMovel(radialLauncher)
+rememberHudPosition(radialLauncher)
 
 -- V28 Dynamic: every GUI button can be repositioned while the global switch is in MOVE.
 -- The speed knob is excluded because dragging it changes the ORB speed directly.
@@ -1751,4 +1775,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
 end
 
 -- V28.8: only the TRACE history panel is draggable; radial controls stay fixed.
-print("[SUPERIOR ORB V28.11 DYNAMIC] Mobile-friendly scale floor + layered instrument bezel + cinematic telemetry rails")
+print("[SUPERIOR ORB V28.12 DYNAMIC] Per-panel responsive scale + HUD position memory + radial launcher drag")
