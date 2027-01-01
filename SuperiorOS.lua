@@ -2279,6 +2279,22 @@ layoutButtonV31.Activated:Connect(function()
     if layoutPanelV31.Visible then animateToggle(layoutPanelV31) else animateIn(layoutPanelV31, 0.22) end
 end)
 
+-- Radial 2.0 status pips: compact indicators on each module shortcut.
+for _, entry in ipairs(radialNodes) do
+    local node = entry.Button
+    if node and node.Parent then
+        local pip = Instance.new("Frame")
+        pip.Name = "StatePip"
+        pip.Size = UDim2.fromOffset(5, 5)
+        pip.Position = UDim2.new(1, -10, 0, 6)
+        pip.BackgroundColor3 = RED
+        pip.BorderSizePixel = 0
+        pip.ZIndex = node.ZIndex + 1
+        pip.Parent = node
+        corner(pip, 1)
+    end
+end
+
 local reactiveCornersV31 = {}
 for index = 1, 4 do
     local xPos = index % 2 == 1 and 0 or 1
