@@ -1,4 +1,4 @@
--- [[ SUPERIOR ORB V30.2 - MONOCHROME RED PALETTE ]]
+-- [[ SUPERIOR ORB V30.3 - ROUNDED TACTICAL PANELS ]]
 -- Visual local HUD + player visibility markers + companion/pilot orb.
 -- Markers only appear for players on-screen with clear line of sight.
 
@@ -487,6 +487,11 @@ local RADAR_NAME_LIMIT = 4
 local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, collapsedSize)
     local header = frame(panel, "TabHeader", UDim2.new(1, 0, 0, 27), UDim2.fromOffset(0, 0), BLACK, 0.08)
     header.Active = true
+    header.ClipsDescendants = true
+    corner(header, 0.14)
+    local headerAccent = frame(header, "HeaderAccent", UDim2.new(1, -16, 0, 1),
+        UDim2.fromOffset(8, 25), RED, 0.22)
+    headerAccent.Active = false
     local title = label(header, "TabTitle", titleText, UDim2.new(1, -42, 1, 0), UDim2.fromOffset(9, 0), 9, WHITE, Enum.Font.GothamBold)
     title.TextTruncate = Enum.TextTruncate.AtEnd
 
@@ -1977,7 +1982,7 @@ RunService.RenderStepped:Connect(function(dt)
         local fpsValue = math.floor(fpsSmoothed + 0.5)
         local activeMode = controlandoBolinha and "PILOT ACTIVE" or "SCAN ACTIVE"
         diagnosticsReadout.Text = string.format("DIAGNOSTICS  //  FPS %d  |  PING %s  |  %s", fpsValue, cachedPingText, activeMode)
-        diagnosticsReadout.TextColor3 = fpsValue < 25 and RED or (fpsValue < 45 and Color3.fromRGB(235, 175, 65) or WHITE)
+        diagnosticsReadout.TextColor3 = fpsValue < 45 and RED or WHITE
 
     end
 
@@ -2158,4 +2163,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
 end
 
 -- V29.3: cohesive HUD styling, staggered radial choreography and mobile command dock.
-print("[SUPERIOR ORB V30.2] Superior monochrome red palette")
+print("[SUPERIOR ORB V30.3] Rounded tactical headers + monochrome diagnostics")
