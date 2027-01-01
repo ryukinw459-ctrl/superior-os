@@ -1575,4 +1575,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
     end
 end
 
-print("[SUPERIOR ORB V28.4 DYNAMIC] Slide/scale animations + restored LOCK/MOVE layout + all feature buttons draggable")
+print("[SUPERIOR ORB V28.4 DYNAMIC] Full-panel holographic transitions + animated HIDE/SHOW + feature open/close")
