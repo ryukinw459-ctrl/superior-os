@@ -1,8 +1,11 @@
--- [[ SUPERIOR ORB V31.0 - LAYOUT STUDIO + REACTIVE FX + RADIAL 2.0 ]]
+-- [[ SUPERIOR ORB V31.1 - INITIALIZATION DIAGNOSTICS ]]
 -- Visual local HUD + player visibility markers + companion/pilot orb.
 -- Markers only appear for players on-screen with clear line of sight.
 
 if not game:IsLoaded() then game.Loaded:Wait() end
+
+print("[SUPERIOR ORB] Boot iniciado; verificando inicialização do HUD.")
+local __superiorInitOk, __superiorInitError = xpcall(function()
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -2334,4 +2337,13 @@ for _, descendant in ipairs(gui:GetDescendants()) do
 end
 
 -- V29.3: cohesive HUD styling, staggered radial choreography and mobile command dock.
-print("[SUPERIOR ORB V31.0] Layout Studio + Smart Notifications + Radial 2.0 + Reactive FX + Diagnostics")
+print("[SUPERIOR ORB V31.1] Layout Studio + Reactive FX + Initialization Diagnostics")
+end, function(err)
+    local trace = (debug and debug.traceback) and debug.traceback(tostring(err), 2) or tostring(err)
+    return trace
+end)
+if not __superiorInitOk then
+    warn("[SUPERIOR ORB INIT ERROR] " .. tostring(__superiorInitError))
+else
+    print("[SUPERIOR ORB] Inicialização concluída.")
+end
