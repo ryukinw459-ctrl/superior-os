@@ -1,4 +1,4 @@
--- [[ SUPERIOR ORB V29.0 - SUPERIOR SPIDER-MAN MOBILE UI FOUNDATION ]]
+-- [[ SUPERIOR ORB V29.1 - RADAR GEOMETRY + ATTACHED PANEL CONTROLS ]]
 -- Visual local HUD + player visibility markers + companion/pilot orb.
 -- Markers only appear for players on-screen with clear line of sight.
 
@@ -408,11 +408,15 @@ end
 
 -- RIGHT: rectangular mini-map with live player names.
 local right = frame(gui, "MiniMapPanel", UDim2.fromOffset(220, 220), UDim2.new(1, -238, 0.5, -110), PANEL, 0.2)
-corner(right, 1)
+corner(right, 0.09)
 stroke(right, RED, 1.3, 0.12)
 label(right, "MiniMapTitle", "TACTICAL MINI MAP", UDim2.new(1, -18, 0, 22), UDim2.fromOffset(10, 7), 10, WHITE, Enum.Font.GothamBold)
 
 local miniMap = frame(right, "MiniMap", UDim2.fromOffset(174, 174), UDim2.new(0.5, -87, 0, 34), BLACK, 0.28)
+local miniMapAspect = Instance.new("UIAspectRatioConstraint")
+miniMapAspect.AspectRatio = 1
+miniMapAspect.DominantAxis = Enum.DominantAxis.Width
+miniMapAspect.Parent = miniMap
 corner(miniMap, 1)
 miniMap.ClipsDescendants = true
 stroke(miniMap, RED, 1.1, 0.22)
@@ -457,6 +461,7 @@ local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, co
     toggle.TextSize = 17
     toggle.Font = Enum.Font.GothamBold
     toggle.Parent = header
+    toggle.Active = true
     corner(toggle, 0.18)
     stroke(toggle, RED, 1, 0.15)
 
@@ -511,6 +516,11 @@ local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, co
     local startPosition
 
     header.InputBegan:Connect(function(input)
+        -- Keep the collapse button attached: tapping +/- must not start panel dragging.
+        local p = input.Position
+        local tPos, tSize = toggle.AbsolutePosition, toggle.AbsoluteSize
+        if p.X >= tPos.X and p.X <= tPos.X + tSize.X
+        and p.Y >= tPos.Y and p.Y <= tPos.Y + tSize.Y then return end
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
@@ -538,6 +548,7 @@ local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, co
                 startPosition.X.Scale, startPosition.X.Offset + delta.X,
                 startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
             )
+            rememberHudPosition(panel)
         end
     end)
 end
@@ -1499,6 +1510,7 @@ for _, descendant in ipairs(gui:GetDescendants()) do
     and descendant ~= speedDragBar
     and descendant ~= tracePanelTitle
     and descendant ~= traceButton
+    and descendant.Name ~= "CollapseButton"
     and not descendant:IsDescendantOf(radialMenu) then
         tornarMovel(descendant)
     end
@@ -1774,10 +1786,11 @@ for _, descendant in ipairs(gui:GetDescendants()) do
     and descendant ~= speedDragBar
     and descendant ~= tracePanelTitle
     and descendant ~= traceButton
+    and descendant.Name ~= "CollapseButton"
     and not descendant:IsDescendantOf(radialMenu) then
         tornarMovel(descendant)
     end
 end
 
 -- V28.8: only the TRACE history panel is draggable; radial controls stay fixed.
-print("[SUPERIOR ORB V29.0] Mobile-responsive HUD foundation + preserved controls and drag memory")
+print("[SUPERIOR ORB V29.1] Radar aspect correction + attached collapse controls + panel position memory")
