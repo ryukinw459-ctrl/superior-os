@@ -1537,7 +1537,6 @@ local function restoreAdaptiveFocus()
         local scale = focusScaleObjects[panel]
         if panel and panel.Parent and saved then
             panel.Visible = saved.Visible
-            panel.Position = saved.Position
             if scale then
                 playAnimationTween(scale, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
                     {Scale = saved.Scale})
@@ -1545,6 +1544,8 @@ local function restoreAdaptiveFocus()
             if saved.Visible then
                 playAnimationTween(panel, TweenInfo.new(0.26, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
                     {Position = saved.Position})
+            else
+                panel.Position = saved.Position
             end
         end
     end
@@ -1585,12 +1586,14 @@ local function focusModule(targetPanel, moduleName)
                 panel.Visible = true
                 local width = panel.AbsoluteSize.X
                 local height = panel.AbsoluteSize.Y
-                local fit = math.min(1.22, math.min((workspace.CurrentCamera.ViewportSize.X - 36) / math.max(width, 1),
-                    (workspace.CurrentCamera.ViewportSize.Y - 120) / math.max(height, 1)))
+                local camera = workspace.CurrentCamera
+                local viewport = camera and camera.ViewportSize or Vector2.new(800, 600)
+                local fit = math.clamp(math.min((viewport.X - 36) / math.max(width, 1),
+                    (viewport.Y - 120) / math.max(height, 1)), 1.05, 1.22)
                 playAnimationTween(panel, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-                    {Position = UDim2.new(0.5, -width / 2, 0.5, -height / 2)})
+                    {Position = UDim2.new(0.5, -(width * fit) / 2, 0.5, -(height * fit) / 2)})
                 playAnimationTween(scale, TweenInfo.new(0.34, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-                    {Scale = math.max(1.08, fit)})
+                    {Scale = fit})
             elseif panel.Visible then
                 orbitIndex += 1
                 local pos = orbitPositions[orbitIndex] or UDim2.new(0.5, 0, 0, 50)
