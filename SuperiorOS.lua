@@ -1,4 +1,4 @@
--- [[ SUPERIOR ORB V28 - OCTAVIUS CORE / RED WHITE BLACK ]]
+-- [[ SUPERIOR ORB V28.1 DYNAMIC - PILOT + TRACE INPUT FIX / OCTAVIUS CORE ]]
 -- Visual local HUD + player visibility markers + companion/pilot orb.
 -- Markers only appear for players on-screen with clear line of sight.
 
@@ -265,6 +265,7 @@ local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, co
     end
 
     toggle.Activated:Connect(function()
+        if toggle:GetAttribute("WasDragged") then return end
         expanded = not expanded
         if expanded then
             panel.Size = expandedSize
@@ -483,6 +484,7 @@ local function refreshTelemetryLock()
     telemetryMoveHint.Text = telemetryLocked and "DRAG" or "MOVE"
 end
 telemetryLock.Activated:Connect(function()
+    if telemetryLock:GetAttribute("WasDragged") then return end
     telemetryLocked = not telemetryLocked
     refreshTelemetryLock()
 end)
@@ -557,6 +559,9 @@ mainBtn.Text = "ORBE\nPILOTAR"
 mainBtn.TextColor3 = RED
 mainBtn.TextSize = 12
 mainBtn.Font = Enum.Font.GothamBold
+mainBtn.ZIndex = 25
+mainBtn.Active = true
+mainBtn.Selectable = true
 mainBtn.Parent = gui
 corner(mainBtn, 1); stroke(mainBtn, RED, 2, 0.05)
 
@@ -565,6 +570,8 @@ local UserInputService = game:GetService("UserInputService")
 local botoesTravados = true
 
 local function tornarMovel(button)
+    if button:GetAttribute("DragHandlerRegistered") then return end
+    button:SetAttribute("DragHandlerRegistered", true)
     local dragging = false
     local dragInput = nil
     local dragStart = nil
@@ -664,6 +671,7 @@ local function refreshLockButton()
 end
 
 lockBtn.Activated:Connect(function()
+    if lockBtn:GetAttribute("WasDragged") then return end
     botoesTravados = not botoesTravados
     refreshLockButton()
 end)
@@ -694,7 +702,7 @@ speedKnob.Parent = speedTrack
 corner(speedKnob, 1)
 stroke(speedKnob, RED, 1.2, 0)
 
-local minOrbSpeed, maxOrbSpeed = 15, 120
+local minOrbSpeed, maxOrbSpeed = 15, 320
 local speedDragging = false
 local function setOrbSpeedFromX(x)
     local width = math.max(speedTrack.AbsoluteSize.X, 1)
@@ -815,33 +823,58 @@ local function createOrb()
     antiGrav.Parent = bolinha
 end
 
-mainBtn.MouseButton1Click:Connect(function()
+local function toggleOrbPilot()
     if mainBtn:GetAttribute("WasDragged") then return end
     local char = LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
-    if not root then return end
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not root or not hum then
+        mainBtn.Text = "NO\nCHARACTER"
+        task.delay(1, function()
+            if mainBtn and mainBtn.Parent and not controlandoBolinha then
+                mainBtn.Text = "ORBE\nPILOTAR"
+            end
+        end)
+        return
+    end
 
-    controlandoBolinha = not controlandoBolinha
-    if controlandoBolinha then
-        createOrb()
-        root.Anchored = true
-        bolinha.CFrame = root.CFrame * CFrame.new(0, 4, -5)
-        mainBtn.Text = "RETURN"
-        mainBtn.TextColor3 = WHITE
-        upBtn.Visible, downBtn.Visible = true, true
-        local cam = workspace.CurrentCamera
-        if cam then cam.CameraSubject = bolinha end
+    if not controlandoBolinha then
+        local ok = pcall(function()
+            createOrb()
+            if not bolinha or not bolinha.Parent then error("Orb unavailable") end
+            bolinha.CFrame = root.CFrame * CFrame.new(0, 4, -5)
+            bolinha.AssemblyLinearVelocity = Vector3.zero
+            root.Anchored = true
+            controlandoBolinha = true
+            mainBtn.Text = "RETURN"
+            mainBtn.TextColor3 = WHITE
+            upBtn.Visible, downBtn.Visible = true, true
+            local cam = workspace.CurrentCamera
+            if cam then cam.CameraSubject = bolinha end
+        end)
+        if not ok then
+            controlandoBolinha = false
+            root.Anchored = false
+            mainBtn.Text = "PILOT ERROR"
+            task.delay(1.2, function()
+                if mainBtn and mainBtn.Parent and not controlandoBolinha then
+                    mainBtn.Text = "ORBE\nPILOTAR"
+                    mainBtn.TextColor3 = RED
+                end
+            end)
+        end
     else
+        controlandoBolinha = false
         root.Anchored = false
         mainBtn.Text = "ORBE\nPILOTAR"
         mainBtn.TextColor3 = RED
         upBtn.Visible, downBtn.Visible = false, false
         direcaoVertical = 0
-        local hum = char:FindFirstChildOfClass("Humanoid")
         local cam = workspace.CurrentCamera
-        if cam and hum then cam.CameraSubject = hum end
+        if cam then cam.CameraSubject = hum end
     end
-end)
+end
+mainBtn.Activated:Connect(toggleOrbPilot)
 
 local function updateRadar(player, targetRoot, observerCFrame)
     local item = radarDots[player]
@@ -883,6 +916,7 @@ end
 -- [[ V27: AWARENESS CORE / LOCAL MEMORY / GHOST TRACE / HUD PROFILES ]]
 local awarenessPanel = frame(gui, "AwarenessCorePanel", UDim2.fromOffset(190, 118),
     UDim2.new(0, 10, 0.5, 120), PANEL, 0.18)
+awarenessPanel.ZIndex = 22
 stroke(awarenessPanel, RED, 1, 0.28)
 corner(awarenessPanel, 0.08)
 label(awarenessPanel, "AwarenessTitle", "SUPERIOR // AWARENESS", UDim2.new(1, -12, 0, 18), UDim2.fromOffset(7, 5), 9, WHITE, Enum.Font.GothamBold)
@@ -894,6 +928,7 @@ local function coreButton(name, text, x, width)
     b.Name = name; b.Size = UDim2.fromOffset(width, 25); b.Position = UDim2.fromOffset(x, 86)
     b.BackgroundColor3 = BLACK; b.BackgroundTransparency = 0.12; b.BorderSizePixel = 0
     b.Text = text; b.TextColor3 = WHITE; b.TextSize = 8; b.Font = Enum.Font.GothamBold
+    b.ZIndex = 25; b.Active = true; b.Selectable = true
     b.Parent = awarenessPanel; corner(b, 0.18); stroke(b, RED, 1, 0.3)
     return b
 end
@@ -924,6 +959,7 @@ local function updateProfile()
     end
 end
 memoryButton.Activated:Connect(function()
+    if memoryButton:GetAttribute("WasDragged") then return end
     local ch = LocalPlayer.Character
     local root = ch and ch:FindFirstChild("HumanoidRootPart")
     if not root then return end
@@ -932,17 +968,24 @@ memoryButton.Activated:Connect(function()
     memoryStatus.Text = "MEMORY // " .. tostring(#checkpoints) .. " CHECKPOINTS"
 end)
 profileButton.Activated:Connect(function()
+    if profileButton:GetAttribute("WasDragged") then return end
     profileIndex = profileIndex % #profileNames + 1
     updateProfile()
 end)
-traceButton.Activated:Connect(function()
+local function toggleGhostTrace()
+    if traceButton:GetAttribute("WasDragged") then return end
     ghostTraceEnabled = not ghostTraceEnabled
     traceButton.Text = ghostTraceEnabled and "TRACE ON" or "TRACE OFF"
-    for _, dot in ipairs(ghostDots) do dot.Visible = ghostTraceEnabled end
-end)
+    traceButton.TextColor3 = ghostTraceEnabled and RED or WHITE
+    traceButton.BackgroundTransparency = ghostTraceEnabled and 0.02 or 0.12
+    for _, dot in ipairs(ghostDots) do
+        dot.Visible = ghostTraceEnabled and (#movementHistory > 0)
+    end
+end
+traceButton.Activated:Connect(toggleGhostTrace)
 for i = 1, 12 do
     local dot = frame(gui, "GhostTraceDot" .. i, UDim2.fromOffset(5, 5), UDim2.fromOffset(0, 0), RED, 0.12)
-    corner(dot, 1); dot.Visible = false; dot.ZIndex = 30
+    corner(dot, 1); dot.Visible = false; dot.ZIndex = 35; dot.Active = false
     ghostDots[i] = dot
 end
 updateProfile()
@@ -966,6 +1009,7 @@ hudToggle.Parent = gui
 corner(hudToggle, 0.2)
 stroke(hudToggle, RED, 1.2, 0.12)
 hudToggle.Activated:Connect(function()
+    if hudToggle:GetAttribute("WasDragged") then return end
     hudHidden = not hudHidden
     if hudHidden then
         table.clear(savedHudVisibility)
@@ -1043,12 +1087,12 @@ corner(radialLauncher, 1)
 stroke(radialLauncher, RED, 2, 0.08)
 
 local radialItems = {
-    {name = "PILOT", action = function() mainBtn:Activate() end},
+    {name = "PILOT", action = toggleOrbPilot},
     {name = "RADAR", action = function() right.Visible = not right.Visible end},
     {name = "TRACK", action = function() left.Visible = not left.Visible end},
     {name = "DATA", action = function() infoPanel.Visible = not infoPanel.Visible end},
     {name = "CORE", action = function() awarenessPanel.Visible = not awarenessPanel.Visible end},
-    {name = "TRACE", action = function() traceButton:Activate() end},
+    {name = "TRACE", action = toggleGhostTrace},
 }
 
 for index, item in ipairs(radialItems) do
@@ -1070,17 +1114,30 @@ for index, item in ipairs(radialItems) do
     node.Parent = radialMenu
     corner(node, 0.35)
     stroke(node, RED, 1.6, 0.12)
-    node.Activated:Connect(item.action)
+    node.Activated:Connect(function()
+        if node:GetAttribute("WasDragged") then return end
+        item.action()
+    end)
 end
 
 radialCore.Activated:Connect(function()
+    if radialCore:GetAttribute("WasDragged") then return end
     radialOpen = false
     radialMenu.Visible = false
 end)
 radialLauncher.Activated:Connect(function()
+    if radialLauncher:GetAttribute("WasDragged") then return end
     radialOpen = not radialOpen
     radialMenu.Visible = radialOpen
 end)
+
+-- V28 Dynamic: every GUI button can be repositioned while the global switch is in MOVE.
+-- The speed knob is excluded because dragging it changes the ORB speed directly.
+for _, descendant in ipairs(gui:GetDescendants()) do
+    if descendant:IsA("TextButton") and descendant ~= speedKnob then
+        tornarMovel(descendant)
+    end
+end
 
 local fpsSmoothed = 60
 local trackerAccumulator = 0
@@ -1116,13 +1173,16 @@ RunService.RenderStepped:Connect(function(dt)
     end
     if ghostTraceEnabled then
         for i, dot in ipairs(ghostDots) do
-            local pos = movementHistory[i]
+            local historyIndex = math.max(1, #movementHistory - 12 + i)
+            local pos = movementHistory[historyIndex]
             if pos then
                 local projected, onScreen = camera:WorldToViewportPoint(pos + Vector3.new(0, 1.5, 0))
                 dot.Visible = onScreen and projected.Z > 0
                 if dot.Visible then dot.Position = UDim2.fromOffset(projected.X - 2, projected.Y - 2) end
-                dot.BackgroundTransparency = 0.15 + (i / 12) * 0.7
-            else dot.Visible = false end
+                dot.BackgroundTransparency = 0.12 + (i / 12) * 0.72
+            else
+                dot.Visible = false
+            end
         end
     else
         for _, dot in ipairs(ghostDots) do dot.Visible = false end
@@ -1248,4 +1308,4 @@ RunService.RenderStepped:Connect(function(dt)
     end
 end)
 
-print("[SUPERIOR ORB V28] Octavius Core + red/white/black radial command menu ready")
+print("[SUPERIOR ORB V28.1 DYNAMIC] Pilot/Trace touch fixes + speed max 320 + draggable buttons")
