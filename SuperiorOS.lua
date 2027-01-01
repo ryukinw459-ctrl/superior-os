@@ -137,6 +137,46 @@ addEdgeFade("VignetteTop", UDim2.new(1, 0, 0.16, 0),
 addEdgeFade("VignetteBottom", UDim2.new(1, 0, 0.20, 0),
     UDim2.new(0, 0, 0.84, 0), 90, true)
 
+-- V29.5: living vignette with independently breathing edges and drifting gradient shapes.
+local vignetteEdges = {
+    {Object = gui:FindFirstChild("VignetteLeft"), Side = "Left", Base = 0.16, Phase = 0},
+    {Object = gui:FindFirstChild("VignetteRight"), Side = "Right", Base = 0.22, Phase = 1.7},
+    {Object = gui:FindFirstChild("VignetteTop"), Side = "Top", Base = 0.16, Phase = 3.1},
+    {Object = gui:FindFirstChild("VignetteBottom"), Side = "Bottom", Base = 0.20, Phase = 4.6}
+}
+local vignetteClock = 0
+local function animateVignette(dt)
+    vignetteClock += dt
+    local t = vignetteClock
+    for _, item in ipairs(vignetteEdges) do
+        local edge = item.Object
+        if edge and edge.Parent then
+            local waveA = math.sin(t * 0.72 + item.Phase)
+            local waveB = math.sin(t * 0.39 + item.Phase * 1.8)
+            local width = item.Base + waveA * 0.018 + waveB * 0.009
+            local gradient = edge:FindFirstChildOfClass("UIGradient")
+            if item.Side == "Left" then
+                edge.Size = UDim2.new(width, 0, 1, 0)
+                edge.Position = UDim2.new(0, 0, 0, 0)
+            elseif item.Side == "Right" then
+                edge.Size = UDim2.new(width, 0, 1, 0)
+                edge.Position = UDim2.new(1 - width, 0, 0, 0)
+            elseif item.Side == "Top" then
+                edge.Size = UDim2.new(1, 0, width, 0)
+                edge.Position = UDim2.new(0, 0, 0, 0)
+            else
+                edge.Size = UDim2.new(1, 0, width, 0)
+                edge.Position = UDim2.new(0, 0, 1 - width, 0)
+            end
+            if gradient then
+                gradient.Offset = Vector2.new(waveB * 0.12, waveA * 0.055)
+                gradient.Rotation = (item.Side == "Left" or item.Side == "Right" and 0 or 90)
+                    + waveB * 5
+            end
+        end
+    end
+end
+
 local function corner(obj, scale)
     local c = Instance.new("UICorner")
     c.CornerRadius = UDim.new(scale or 0.04, 0)
@@ -1590,6 +1630,7 @@ RunService.RenderStepped:Connect(function(dt)
     if visualAccumulator >= (1 / 15) then
         visualAccumulator %= (1 / 15)
         scanSweep.Rotation = (os.clock() * 95) % 360
+        animateVignette(1 / 15)
         local scanRotation = (os.clock() * 22) % 360
         for index, dot in ipairs(centerOrbitDots) do
             local angle = os.clock() * (index == 1 and 0.8 or -0.55) + (index - 1) * (math.pi * 2 / 3)
@@ -1926,4 +1967,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
 end
 
 -- V29.3: cohesive HUD styling, staggered radial choreography and mobile command dock.
-print("[SUPERIOR ORB V29.4] Radial actions fixed + TRACE command routing")
+print("[SUPERIOR ORB V29.5] Radial actions fixed + TRACE command routing")
