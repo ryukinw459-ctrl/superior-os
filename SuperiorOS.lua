@@ -1,4 +1,4 @@
--- [[ SUPERIOR ORB V29.1 - RADAR GEOMETRY + ATTACHED PANEL CONTROLS ]]
+-- [[ SUPERIOR ORB V29.2 - UNIFIED MOBILE COMMAND DOCK ]]
 -- Visual local HUD + player visibility markers + companion/pilot orb.
 -- Markers only appear for players on-screen with clear line of sight.
 
@@ -1769,6 +1769,35 @@ animationButton.Activated:Connect(function()
     animationButton.TextColor3 = animationsEnabled and RED or MUTED
 end)
 
+-- V29.2: unified mobile command dock.
+-- Four primary controls share one clean 2x2 panel with larger touch targets.
+local commandDock = frame(gui, "SuperiorCommandDock", UDim2.fromOffset(164, 78),
+    UDim2.new(1, -176, 0, 12), PANEL, 0.12)
+corner(commandDock, 0.16)
+stroke(commandDock, RED, 1.25, 0.16)
+commandDock.ZIndex = 99
+
+local function styleDockButton(button, textValue, x, y, accent)
+    button.Parent = commandDock
+    button.Size = UDim2.fromOffset(76, 32)
+    button.Position = UDim2.fromOffset(x, y)
+    button.BackgroundColor3 = BLACK
+    button.BackgroundTransparency = 0.08
+    button.BorderSizePixel = 0
+    button.Text = textValue
+    button.TextSize = 10
+    button.Font = Enum.Font.GothamBold
+    button.TextColor3 = accent and RED or WHITE
+    button.ZIndex = 101
+    corner(button, 0.18)
+    stroke(button, accent and RED or WHITE, 1.1, 0.28)
+end
+
+styleDockButton(lockBtn, lockBtn.Text, 4, 5, false)
+styleDockButton(hudToggle, hudToggle.Text, 84, 5, false)
+styleDockButton(hudStyleButton, hudStyleButton.Text, 4, 41, false)
+styleDockButton(animationButton, animationButton.Text, 84, 41, true)
+
 -- Initial holographic entrance sequence, staggered to avoid a single heavy burst.
 local introTargets = {left, right, center, infoPanel, awarenessPanel, tracePanel, speedPanel}
 for index, target in ipairs(introTargets) do
@@ -1793,4 +1822,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
 end
 
 -- V28.8: only the TRACE history panel is draggable; radial controls stay fixed.
-print("[SUPERIOR ORB V29.1] Radar aspect correction + attached collapse controls + panel position memory")
+print("[SUPERIOR ORB V29.2] Unified larger mobile command dock + V29.1 fixes")
