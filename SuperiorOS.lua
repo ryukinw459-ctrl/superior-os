@@ -1,4 +1,4 @@
--- [[ SUPERIOR ORB V29.6 - RADIAL TOUCH INPUT FIX ]]
+-- [[ SUPERIOR ORB V29.7 - RADIAL TOUCH INPUT FIX ]]
 -- Visual local HUD + player visibility markers + companion/pilot orb.
 -- Markers only appear for players on-screen with clear line of sight.
 
@@ -1584,10 +1584,11 @@ setRadialOpen = function(open)
         for index, entry in ipairs(radialNodes) do
             task.delay((index - 1) * 0.045, function()
                 if token ~= radialTransition or not radialOpen then return end
-                playAnimationTween(entry.Button, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-                    {Size = entry.TargetSize})
-                playAnimationTween(entry.Button, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                    {TextTransparency = 0})
+                -- One tween per target: playAnimationTween cancels an earlier
+                -- tween on the same instance, so Size and TextTransparency
+                -- must be animated together or the node stays collapsed.
+                playAnimationTween(entry.Button, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+                    {Size = entry.TargetSize, TextTransparency = 0})
                 playAnimationTween(entry.Stroke, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
                     {Transparency = 0.08})
             end)
@@ -1990,4 +1991,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
 end
 
 -- V29.3: cohesive HUD styling, staggered radial choreography and mobile command dock.
-print("[SUPERIOR ORB V29.6] Radial touch input + guaranteed menu dismissal")
+print("[SUPERIOR ORB V29.7] Radial node animation restore + mobile touch input")
