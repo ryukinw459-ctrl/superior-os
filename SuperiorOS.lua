@@ -1645,4 +1645,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
     end
 end
 
-print("[SUPERIOR ORB V28.5 DYNAMIC] Full-panel holographic transitions + animated HIDE/SHOW + feature open/close")
+print("[SUPERIOR ORB V28.5 DYNAMIC] Consistent feature transitions + FX toggle fix + sealed side vignette")
