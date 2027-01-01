@@ -1,4 +1,4 @@
--- [[ SUPERIOR ORB V30.3 - ROUNDED TACTICAL PANELS ]]
+-- [[ SUPERIOR ORB V30.4 - FOCUS READABILITY + ROUNDED MINI MAP HEADER ]]
 -- Visual local HUD + player visibility markers + companion/pilot orb.
 -- Markers only appear for players on-screen with clear line of sight.
 
@@ -488,12 +488,17 @@ local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, co
     local header = frame(panel, "TabHeader", UDim2.new(1, 0, 0, 27), UDim2.fromOffset(0, 0), BLACK, 0.08)
     header.Active = true
     header.ClipsDescendants = true
-    corner(header, 0.14)
+    local headerRound = Instance.new("UICorner")
+    headerRound.CornerRadius = UDim.new(0, 9)
+    headerRound.Parent = header
     local headerAccent = frame(header, "HeaderAccent", UDim2.new(1, -16, 0, 1),
         UDim2.fromOffset(8, 25), RED, 0.22)
     headerAccent.Active = false
-    local title = label(header, "TabTitle", titleText, UDim2.new(1, -42, 1, 0), UDim2.fromOffset(9, 0), 9, WHITE, Enum.Font.GothamBold)
+    local title = label(header, "TabTitle", titleText, UDim2.new(0.58, -8, 1, 0), UDim2.fromOffset(9, 0), 9, WHITE, Enum.Font.GothamBold)
     title.TextTruncate = Enum.TextTruncate.AtEnd
+    local fpsLabel = label(header, "HeaderFPS", "FPS --", UDim2.new(0.24, -4, 1, 0),
+        UDim2.new(0.66, 0, 0, 0), 8, RED, Enum.Font.GothamBold)
+    fpsLabel.TextXAlignment = Enum.TextXAlignment.Right
 
     local toggle = Instance.new("TextButton")
     toggle.Name = "CollapseButton"
@@ -1625,8 +1630,10 @@ local function focusModule(targetPanel, moduleName)
                 local pos = orbitPositions[orbitIndex] or UDim2.new(0.5, 0, 0, 50)
                 playAnimationTween(panel, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
                     {Position = pos})
+                -- Keep supporting panels at their original readable size.
+                -- Only the selected module grows; the others move aside without shrinking.
                 playAnimationTween(scale, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
-                    {Scale = 0.62})
+                    {Scale = focusSaved[panel].Scale})
             end
         end
     end
@@ -1983,6 +1990,12 @@ RunService.RenderStepped:Connect(function(dt)
         local activeMode = controlandoBolinha and "PILOT ACTIVE" or "SCAN ACTIVE"
         diagnosticsReadout.Text = string.format("DIAGNOSTICS  //  FPS %d  |  PING %s  |  %s", fpsValue, cachedPingText, activeMode)
         diagnosticsReadout.TextColor3 = fpsValue < 45 and RED or WHITE
+        local miniMapHeader = right:FindFirstChild("TabHeader")
+        local miniMapFPS = miniMapHeader and miniMapHeader:FindFirstChild("HeaderFPS")
+        if miniMapFPS then
+            miniMapFPS.Text = "FPS " .. tostring(fpsValue)
+            miniMapFPS.TextColor3 = fpsValue < 30 and RED or WHITE
+        end
 
     end
 
@@ -2163,4 +2176,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
 end
 
 -- V29.3: cohesive HUD styling, staggered radial choreography and mobile command dock.
-print("[SUPERIOR ORB V30.3] Rounded tactical headers + monochrome diagnostics")
+print("[SUPERIOR ORB V30.4] Focus readability + rounded mini map header + FPS")
