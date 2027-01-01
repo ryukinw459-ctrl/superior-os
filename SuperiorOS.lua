@@ -1,4 +1,4 @@
--- [[ SUPERIOR ORB V29.2 - UNIFIED MOBILE COMMAND DOCK ]]
+-- [[ SUPERIOR ORB V29.4 - RADIAL ACTION FIX ]]
 -- Visual local HUD + player visibility markers + companion/pilot orb.
 -- Markers only appear for players on-screen with clear line of sight.
 
@@ -1337,7 +1337,6 @@ profileButton.Activated:Connect(function()
     updateProfile()
 end)
 local function toggleGhostTrace()
-    if traceButton:GetAttribute("WasDragged") then return end
     ghostTraceEnabled = not ghostTraceEnabled
     tracePanelStatus.Text = ghostTraceEnabled and "STATUS // RECORDING LOCAL PATH" or "STATUS // STANDBY"
     animateToggle(tracePanel)
@@ -1348,7 +1347,10 @@ local function toggleGhostTrace()
         dot.Visible = ghostTraceEnabled and (#movementHistory > 0)
     end
 end
-traceButton.Activated:Connect(toggleGhostTrace)
+traceButton.Activated:Connect(function()
+    if traceButton:GetAttribute("WasDragged") then return end
+    toggleGhostTrace()
+end)
 for i = 1, 12 do
     local dot = frame(gui, "GhostTraceDot" .. i, UDim2.fromOffset(5, 5), UDim2.fromOffset(0, 0), RED, 0.12)
     corner(dot, 1); dot.Visible = false; dot.ZIndex = 35; dot.Active = false
@@ -1457,6 +1459,7 @@ corner(radialLauncher, 1)
 stroke(radialLauncher, RED, 2, 0.08)
 
 local radialNodes = {}
+local setRadialOpen
 local radialItems = {
     {name = "RADAR", action = function() animateToggle(right) end},
     {name = "TRACK", action = function() animateToggle(left) end},
@@ -1488,12 +1491,17 @@ for index, item in ipairs(radialItems) do
     node.AutoButtonColor = false
     node.Activated:Connect(function()
         if node:GetAttribute("WasDragged") then return end
-        item.action()
+        -- Run the selected command first, then clear the radial overlay so the
+        -- resulting panel state is immediately visible and the next tap is clean.
+        local ok = pcall(item.action)
+        if ok and setRadialOpen then
+            setRadialOpen(false)
+        end
     end)
 end
 
 local radialTransition = 0
-local function setRadialOpen(open)
+setRadialOpen = function(open)
     radialTransition += 1
     local token = radialTransition
     radialOpen = open
@@ -1918,4 +1926,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
 end
 
 -- V29.3: cohesive HUD styling, staggered radial choreography and mobile command dock.
-print("[SUPERIOR ORB V29.3] Unified visual language + animated HUDs + radial choreography")
+print("[SUPERIOR ORB V29.4] Radial actions fixed + TRACE command routing")
