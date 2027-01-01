@@ -1,4 +1,4 @@
--- [[ SUPERIOR ORB V28.1 DYNAMIC - PILOT + TRACE INPUT FIX / OCTAVIUS CORE ]]
+-- [[ SUPERIOR ORB V29.0 - SUPERIOR SPIDER-MAN MOBILE UI FOUNDATION ]]
 -- Visual local HUD + player visibility markers + companion/pilot orb.
 -- Markers only appear for players on-screen with clear line of sight.
 
@@ -39,15 +39,17 @@ gui.IgnoreGuiInset = true
 gui.DisplayOrder = 25
 gui.Parent = PlayerGui
 
--- V28.10 RESPONSIVE PRESENTATION LAYER (visual-only).
--- Keeps the HUD readable across phone/tablet/desktop viewports.
--- Responsive scale applied to each top-level GUI object (UIScale belongs under GuiObject).
+-- V29 RESPONSIVE PRESENTATION LAYER (visual-only).
+-- Fit the HUD to the tighter viewport dimension so portrait and landscape phones
+-- do not inherit oversized desktop-sized panels. UIScale belongs under GuiObject.
 local hudScales = {}
 local function updateHudScale()
     local camera = workspace.CurrentCamera
     if not camera then return end
     local viewport = camera.ViewportSize
-    local scaleValue = math.clamp(viewport.X / 780, 1, 1.16)
+    local widthScale = viewport.X / 780
+    local heightScale = viewport.Y / 520
+    local scaleValue = math.clamp(math.min(widthScale, heightScale), 0.84, 1.08)
     for _, child in ipairs(gui:GetChildren()) do
         if child:IsA("GuiObject") and not child.Name:match("^Vignette") then
             local scaler = hudScales[child]
@@ -1778,4 +1780,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
 end
 
 -- V28.8: only the TRACE history panel is draggable; radial controls stay fixed.
-print("[SUPERIOR ORB V28.14 DYNAMIC] Persistent drag positions for telemetry, speed panel, controls + radial launcher")
+print("[SUPERIOR ORB V29.0] Mobile-responsive HUD foundation + preserved controls and drag memory")
