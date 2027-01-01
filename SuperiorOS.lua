@@ -39,6 +39,26 @@ gui.IgnoreGuiInset = true
 gui.DisplayOrder = 25
 gui.Parent = PlayerGui
 
+-- V28.10 RESPONSIVE PRESENTATION LAYER (visual-only).
+-- Keeps the HUD readable across phone/tablet/desktop viewports.
+local hudScale = Instance.new("UIScale")
+hudScale.Name = "SuperiorResponsiveScale"
+hudScale.Scale = 1
+hudScale.Parent = gui
+
+local function updateHudScale()
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+    local viewport = camera.ViewportSize
+    local fit = math.min(viewport.X / 900, viewport.Y / 600)
+    hudScale.Scale = math.clamp(fit, 0.72, 1)
+end
+
+updateHudScale()
+if workspace.CurrentCamera then
+    workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateHudScale)
+end
+
 -- SOFT EDGE VIGNETTE: four subtle fades, no stacked corner overlays.
 -- The inner edge fades to fully transparent, while the screen edge stays gently tinted.
 local screenTint = Instance.new("Frame")
@@ -614,6 +634,51 @@ local coreTag = label(center, "CoreTag", "CORE // 01",
     UDim2.fromOffset(70, 14), UDim2.new(0.5, -35, 0.5, 28),
     8, MUTED, Enum.Font.GothamBold)
 coreTag.TextXAlignment = Enum.TextXAlignment.Center
+
+-- V28.10: layered instrument bezel and cinematic edge telemetry.
+-- These elements are decorative only; they do not read or track other players.
+local bezelOuter = frame(center, "BezelOuter", UDim2.fromOffset(318, 318),
+    UDim2.new(0.5, -159, 0.5, -159), BLACK, 1)
+corner(bezelOuter, 1)
+stroke(bezelOuter, WHITE, 1.5, 0.78)
+
+local bezelInner = frame(center, "BezelInner", UDim2.fromOffset(300, 300),
+    UDim2.new(0.5, -150, 0.5, -150), BLACK, 1)
+corner(bezelInner, 1)
+stroke(bezelInner, RED, 1, 0.78)
+
+for i = 0, 23 do
+    local angle = math.rad(i * 15)
+    local major = i % 2 == 0
+    local radius = major and 151 or 154
+    local tickLength = major and 7 or 4
+    local tick = line(center, "BezelTick_" .. i,
+        UDim2.fromOffset(tickLength, major and 1.5 or 1),
+        UDim2.fromOffset(165 + math.cos(angle) * radius, 165 + math.sin(angle) * radius),
+        major and WHITE or RED, i * 15, major and 0.32 or 0.58)
+    tick.AnchorPoint = Vector2.new(0.5, 0.5)
+end
+
+local function makeEdgeRail(name, position, size, alignRight)
+    local rail = frame(gui, name, size, position, BLACK, 1)
+    rail.Active = false
+    local accent = frame(rail, "Accent", UDim2.new(0.28, 0, 0, 2),
+        alignRight and UDim2.new(1, 0, 0.5, 0) or UDim2.new(0, 0, 0.5, 0), RED, 0.12)
+    accent.AnchorPoint = Vector2.new(alignRight and 1 or 0, 0.5)
+    local guide = frame(rail, "Guide", UDim2.new(0.62, 0, 0, 1),
+        alignRight and UDim2.new(0.30, 0, 0.5, 0) or UDim2.new(0.38, 0, 0.5, 0), WHITE, 0.72)
+    guide.AnchorPoint = Vector2.new(alignRight and 1 or 0, 0.5)
+    return rail
+end
+
+makeEdgeRail("TopLeftTelemetryRail", UDim2.new(0, 18, 0, 12),
+    UDim2.new(0.24, 0, 0, 8), false)
+makeEdgeRail("TopRightTelemetryRail", UDim2.new(0.76, -18, 0, 12),
+    UDim2.new(0.24, 0, 0, 8), true)
+makeEdgeRail("BottomLeftTelemetryRail", UDim2.new(0, 18, 1, -20),
+    UDim2.new(0.24, 0, 0, 8), false)
+makeEdgeRail("BottomRightTelemetryRail", UDim2.new(0.76, -18, 1, -20),
+    UDim2.new(0.24, 0, 0, 8), true)
 
 
 -- EXPANSION PACK: threat compass, player analysis, motion tracker,
@@ -1684,4 +1749,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
 end
 
 -- V28.8: only the TRACE history panel is draggable; radial controls stay fixed.
-print("[SUPERIOR ORB V28.9 DYNAMIC] Stable HIDE/SHOW animation positions + draggable TRACE history panel + refined vignette")
+print("[SUPERIOR ORB V28.10 DYNAMIC] Responsive HUD scale + layered instrument bezel + cinematic telemetry rails")
