@@ -1,4 +1,4 @@
--- [[ SUPERIOR ORB V30.1 - RADIAL TOUCH INPUT FIX ]]
+-- [[ SUPERIOR ORB V30.2 - MONOCHROME RED PALETTE ]]
 -- Visual local HUD + player visibility markers + companion/pilot orb.
 -- Markers only appear for players on-screen with clear line of sight.
 
@@ -1502,11 +1502,11 @@ stroke(radialLauncher, RED, 2, 0.08)
 -- companion modules shrink into an orbital layout. Original layout is restored
 -- before changing focus, so user drag positions are preserved.
 local focusModules = {
-    {Name = "RADAR", Panel = right, Accent = Color3.fromRGB(0, 220, 255)},
-    {Name = "TRACK", Panel = left, Accent = Color3.fromRGB(255, 65, 85)},
-    {Name = "DATA", Panel = infoPanel, Accent = Color3.fromRGB(255, 190, 65)},
-    {Name = "CORE", Panel = awarenessPanel, Accent = Color3.fromRGB(175, 105, 255)},
-    {Name = "TRACE", Panel = tracePanel, Accent = Color3.fromRGB(90, 255, 170)},
+    {Name = "RADAR", Panel = right, Accent = Color3.fromRGB(255, 55, 65)},
+    {Name = "TRACK", Panel = left, Accent = Color3.fromRGB(225, 225, 225)},
+    {Name = "DATA", Panel = infoPanel, Accent = Color3.fromRGB(125, 125, 125)},
+    {Name = "CORE", Panel = awarenessPanel, Accent = Color3.fromRGB(125, 15, 25)},
+    {Name = "TRACE", Panel = tracePanel, Accent = Color3.fromRGB(245, 245, 245)},
 }
 local focusActive = nil
 local focusSaved = {}
@@ -2158,4 +2158,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
 end
 
 -- V29.3: cohesive HUD styling, staggered radial choreography and mobile command dock.
-print("[SUPERIOR ORB V30.1] Focus restore, TRACE visibility and accent lighting")
+print("[SUPERIOR ORB V30.2] Superior monochrome red palette")
