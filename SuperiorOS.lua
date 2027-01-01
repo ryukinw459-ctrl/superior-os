@@ -1,4 +1,4 @@
--- [[ SUPERIOR ORB V30.0 - RADIAL TOUCH INPUT FIX ]]
+-- [[ SUPERIOR ORB V30.1 - RADIAL TOUCH INPUT FIX ]]
 -- Visual local HUD + player visibility markers + companion/pilot orb.
 -- Markers only appear for players on-screen with clear line of sight.
 
@@ -1502,15 +1502,16 @@ stroke(radialLauncher, RED, 2, 0.08)
 -- companion modules shrink into an orbital layout. Original layout is restored
 -- before changing focus, so user drag positions are preserved.
 local focusModules = {
-    {Name = "RADAR", Panel = right},
-    {Name = "TRACK", Panel = left},
-    {Name = "DATA", Panel = infoPanel},
-    {Name = "CORE", Panel = awarenessPanel},
-    {Name = "TRACE", Panel = tracePanel},
+    {Name = "RADAR", Panel = right, Accent = Color3.fromRGB(0, 220, 255)},
+    {Name = "TRACK", Panel = left, Accent = Color3.fromRGB(255, 65, 85)},
+    {Name = "DATA", Panel = infoPanel, Accent = Color3.fromRGB(255, 190, 65)},
+    {Name = "CORE", Panel = awarenessPanel, Accent = Color3.fromRGB(175, 105, 255)},
+    {Name = "TRACE", Panel = tracePanel, Accent = Color3.fromRGB(90, 255, 170)},
 }
 local focusActive = nil
 local focusSaved = {}
 local focusScaleObjects = {}
+local focusAccents = {}
 local focusExit = Instance.new("TextButton")
 focusExit.Name = "AdaptiveFocusExit"
 focusExit.Size = UDim2.fromOffset(104, 30)
@@ -1551,6 +1552,12 @@ local function restoreAdaptiveFocus()
     end
     focusActive = nil
     table.clear(focusSaved)
+    for panel, accent in pairs(focusAccents) do
+        if accent and accent.Parent then
+            playAnimationTween(accent, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                {Transparency = 0.72})
+        end
+    end
     focusExit.Visible = false
 end
 
@@ -1573,7 +1580,12 @@ local function focusModule(targetPanel, moduleName)
     for _, entry in ipairs(focusModules) do
         local panel = entry.Panel
         if panel and panel.Parent then
-            local scale = panel:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+            local accent = focusAccents[panel]
+            if not accent then
+                accent = stroke(panel, entry.Accent, 2.2, 0.72)
+                focusAccents[panel] = accent
+            end
+            local scale = panel:FindFirstChild("AdaptiveFocusScale") or Instance.new("UIScale")
             scale.Name = "AdaptiveFocusScale"
             scale.Parent = panel
             focusScaleObjects[panel] = scale
@@ -1583,7 +1595,14 @@ local function focusModule(targetPanel, moduleName)
                 Scale = scale.Scale,
             }
             if panel == targetPanel then
+                if not panel.Visible then
+                    animateIn(panel, 0.28)
+                else
+                    restoreVisualTree(panel)
+                end
                 panel.Visible = true
+                playAnimationTween(accent, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                    {Transparency = 0.04})
                 local width = panel.AbsoluteSize.X
                 local height = panel.AbsoluteSize.Y
                 local camera = workspace.CurrentCamera
@@ -1595,6 +1614,8 @@ local function focusModule(targetPanel, moduleName)
                 playAnimationTween(scale, TweenInfo.new(0.34, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
                     {Scale = fit})
             elseif panel.Visible then
+                playAnimationTween(accent, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                    {Transparency = 0.78})
                 orbitIndex += 1
                 local pos = orbitPositions[orbitIndex] or UDim2.new(0.5, 0, 0, 50)
                 playAnimationTween(panel, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
@@ -1613,7 +1634,15 @@ local function focusModule(targetPanel, moduleName)
         {Transparency = 0.08})
 end
 
+focusExit.Active = true
+focusExit.Selectable = false
 focusExit.Activated:Connect(restoreAdaptiveFocus)
+focusExit.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        restoreAdaptiveFocus()
+    end
+end)
 
 local radialNodes = {}
 local setRadialOpen
@@ -1623,7 +1652,16 @@ local radialItems = {
     {name = "DATA", action = function() focusModule(infoPanel, "DATA") end},
     {name = "CORE", action = function() focusModule(awarenessPanel, "CORE") end},
     {name = "TRACE", action = function()
-        if not ghostTraceEnabled then toggleGhostTrace() end
+        if not ghostTraceEnabled then
+            ghostTraceEnabled = true
+            tracePanelStatus.Text = "STATUS // RECORDING LOCAL PATH"
+            traceButton.Text = "TRACE ON"
+            traceButton.TextColor3 = RED
+            traceButton.BackgroundTransparency = 0.02
+            for _, dot in ipairs(ghostDots) do
+                dot.Visible = (#movementHistory > 0)
+            end
+        end
         focusModule(tracePanel, "TRACE")
     end},
 }
@@ -1734,7 +1772,16 @@ radialCore.Activated:Connect(function()
 end)
 radialLauncher.Activated:Connect(function()
     if radialLauncher:GetAttribute("WasDragged") then return end
+    if focusActive then
+        restoreAdaptiveFocus()
+    end
     setRadialOpen(not radialOpen)
+end)
+radialLauncher.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        if focusActive then restoreAdaptiveFocus() end
+    end
 end)
 -- Only the ORB launcher itself is draggable; radial menu entries remain fixed.
 tornarMovel(radialLauncher, true)
@@ -2111,4 +2158,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
 end
 
 -- V29.3: cohesive HUD styling, staggered radial choreography and mobile command dock.
-print("[SUPERIOR ORB V30.0] Adaptive focus layout + radial mobile input")
+print("[SUPERIOR ORB V30.1] Focus restore, TRACE visibility and accent lighting")
