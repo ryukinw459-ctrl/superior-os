@@ -161,62 +161,125 @@ local function line(parent, name, size, pos, color, rotation, transparency)
     return f
 end
 
--- ANIMATION SYSTEM: short, optional holographic transitions.
+-- ANIMATION SYSTEM: full holographic transitions for panels and feature windows.
 local animationsEnabled = true
+local animationTokens = {}
+
+local function getVisualParts(root)
+    local parts = {root}
+    for _, descendant in ipairs(root:GetDescendants()) do
+        if descendant:IsA("GuiObject") or descendant:IsA("UIStroke") then
+            table.insert(parts, descendant)
+        end
+    end
+    return parts
+end
+
+local function cacheVisualState(part)
+    if part:IsA("GuiObject") then
+        if part:GetAttribute("AnimBaseBackground") == nil then
+            part:SetAttribute("AnimBaseBackground", part.BackgroundTransparency)
+        end
+        if part:IsA("TextLabel") or part:IsA("TextButton") or part:IsA("TextBox") then
+            if part:GetAttribute("AnimBaseText") == nil then
+                part:SetAttribute("AnimBaseText", part.TextTransparency)
+            end
+        end
+        if part:IsA("ImageLabel") or part:IsA("ImageButton") then
+            if part:GetAttribute("AnimBaseImage") == nil then
+                part:SetAttribute("AnimBaseImage", part.ImageTransparency)
+            end
+        end
+    elseif part:IsA("UIStroke") and part:GetAttribute("AnimBaseStroke") == nil then
+        part:SetAttribute("AnimBaseStroke", part.Transparency)
+    end
+end
+
+local function setVisualTree(root, entering, duration)
+    local info = TweenInfo.new(duration, Enum.EasingStyle.Quad,
+        entering and Enum.EasingDirection.Out or Enum.EasingDirection.In)
+    for _, part in ipairs(getVisualParts(root)) do
+        cacheVisualState(part)
+        local goals = {}
+        if part:IsA("GuiObject") then
+            goals.BackgroundTransparency = entering and part:GetAttribute("AnimBaseBackground") or 1
+            if part:IsA("TextLabel") or part:IsA("TextButton") or part:IsA("TextBox") then
+                goals.TextTransparency = entering and part:GetAttribute("AnimBaseText") or 1
+            end
+            if part:IsA("ImageLabel") or part:IsA("ImageButton") then
+                goals.ImageTransparency = entering and part:GetAttribute("AnimBaseImage") or 1
+            end
+        elseif part:IsA("UIStroke") then
+            goals.Transparency = entering and part:GetAttribute("AnimBaseStroke") or 1
+        end
+        TweenService:Create(part, info, goals):Play()
+    end
+end
+
+local function nextAnimationToken(obj)
+    animationTokens[obj] = (animationTokens[obj] or 0) + 1
+    return animationTokens[obj]
+end
+
 local function animateIn(obj, duration)
     if not obj or not obj.Parent then return end
-    if obj:GetAttribute("BaseBackgroundTransparency") == nil then
-        obj:SetAttribute("BaseBackgroundTransparency", obj.BackgroundTransparency)
-    end
-    local baseTransparency = obj:GetAttribute("BaseBackgroundTransparency")
+    nextAnimationToken(obj)
     local targetPosition = obj.Position
     obj.Visible = true
     if not animationsEnabled then
-        obj.BackgroundTransparency = baseTransparency
+        for _, part in ipairs(getVisualParts(obj)) do
+            cacheVisualState(part)
+            if part:IsA("GuiObject") then
+                part.BackgroundTransparency = part:GetAttribute("AnimBaseBackground")
+                if part:IsA("TextLabel") or part:IsA("TextButton") or part:IsA("TextBox") then
+                    part.TextTransparency = part:GetAttribute("AnimBaseText")
+                end
+                if part:IsA("ImageLabel") or part:IsA("ImageButton") then
+                    part.ImageTransparency = part:GetAttribute("AnimBaseImage")
+                end
+            elseif part:IsA("UIStroke") then
+                part.Transparency = part:GetAttribute("AnimBaseStroke")
+            end
+        end
         return
     end
     local scale = obj:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
     scale.Parent = obj
     scale.Scale = 0.92
-    obj.Position = targetPosition + UDim2.fromOffset(0, 22)
-    obj.BackgroundTransparency = 1
-    local info = TweenInfo.new(duration or 0.38, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-    TweenService:Create(obj, info, {
-        Position = targetPosition,
-        BackgroundTransparency = baseTransparency
-    }):Play()
+    obj.Position = targetPosition + UDim2.fromOffset(0, 18)
+    setVisualTree(obj, false, 0)
+    local speed = duration or 0.34
+    local info = TweenInfo.new(speed, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    TweenService:Create(obj, info, {Position = targetPosition}):Play()
     TweenService:Create(scale, info, {Scale = 1}):Play()
+    setVisualTree(obj, true, speed)
 end
+
 local function animateToggle(obj)
-    if not obj then return end
+    if not obj or not obj.Parent then return end
     if obj.Visible then
-        if animationsEnabled then
-            if obj:GetAttribute("BaseBackgroundTransparency") == nil then
-                obj:SetAttribute("BaseBackgroundTransparency", obj.BackgroundTransparency)
-            end
-            local baseTransparency = obj:GetAttribute("BaseBackgroundTransparency")
-            local targetPosition = obj.Position
-            local scale = obj:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
-            scale.Parent = obj
-            local info = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-            TweenService:Create(obj, info, {
-                Position = targetPosition + UDim2.fromOffset(0, -12),
-                BackgroundTransparency = 1
-            }):Play()
-            TweenService:Create(scale, info, {Scale = 0.96}):Play()
-            task.delay(0.22, function()
-                if obj and obj.Parent then
-                    obj.Visible = false
-                    obj.Position = targetPosition
-                    obj.BackgroundTransparency = baseTransparency
-                    scale.Scale = 1
-                end
-            end)
-        else
+        if not animationsEnabled then
             obj.Visible = false
+            return
         end
+        local token = nextAnimationToken(obj)
+        local targetPosition = obj.Position
+        local scale = obj:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+        scale.Parent = obj
+        local duration = 0.22
+        local info = TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+        TweenService:Create(obj, info, {Position = targetPosition + UDim2.fromOffset(0, -14)}):Play()
+        TweenService:Create(scale, info, {Scale = 0.96}):Play()
+        setVisualTree(obj, false, duration)
+        task.delay(duration + 0.02, function()
+            if obj and obj.Parent and animationTokens[obj] == token then
+                obj.Visible = false
+                obj.Position = targetPosition
+                scale.Scale = 1
+            end
+        end)
     else
-        animateIn(obj, 0.38)
+        animateIn(obj, 0.34)
     end
 end
 
@@ -1117,12 +1180,14 @@ hudToggle.Activated:Connect(function()
         for _, child in ipairs(gui:GetChildren()) do
             if child:IsA("GuiObject") and child ~= hudToggle then
                 savedHudVisibility[child] = child.Visible
-                child.Visible = false
+                if child.Visible then animateToggle(child) end
             end
         end
     else
         for child, wasVisible in pairs(savedHudVisibility) do
-            if child and child.Parent == gui then child.Visible = wasVisible end
+            if child and child.Parent == gui and wasVisible then
+                animateIn(child, 0.30)
+            end
         end
         table.clear(savedHudVisibility)
     end
@@ -1510,4 +1575,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
     end
 end
 
-print("[SUPERIOR ORB V28.3 DYNAMIC] Slide/scale animations + restored LOCK/MOVE layout + all feature buttons draggable")
+print("[SUPERIOR ORB V28.4 DYNAMIC] Slide/scale animations + restored LOCK/MOVE layout + all feature buttons draggable")
