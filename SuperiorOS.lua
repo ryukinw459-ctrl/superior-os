@@ -7,6 +7,7 @@ if not game:IsLoaded() then game.Loaded:Wait() end
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
@@ -158,6 +159,40 @@ local function line(parent, name, size, pos, color, rotation, transparency)
     local f = frame(parent, name, size, pos, color or WHITE, transparency or 0)
     f.Rotation = rotation or 0
     return f
+end
+
+-- ANIMATION SYSTEM: short, optional holographic transitions.
+local animationsEnabled = true
+local function animateIn(obj, duration)
+    if not animationsEnabled or not obj or not obj.Parent then
+        if obj then obj.Visible = true end
+        return
+    end
+    obj.Visible = true
+    local original = obj.BackgroundTransparency
+    obj.BackgroundTransparency = 1
+    local tween = TweenService:Create(obj, TweenInfo.new(duration or 0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+        BackgroundTransparency = original
+    })
+    tween:Play()
+end
+local function animateToggle(obj)
+    if not obj then return end
+    if obj.Visible then
+        if animationsEnabled then
+            local tween = TweenService:Create(obj, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+                BackgroundTransparency = 1
+            })
+            tween:Play()
+            tween.Completed:Once(function()
+                if obj and obj.Parent then obj.Visible = false end
+            end)
+        else
+            obj.Visible = false
+        end
+    else
+        animateIn(obj, 0.28)
+    end
 end
 
 -- LEFT: system + live player list.
@@ -678,14 +713,44 @@ end)
 refreshLockButton()
 
 -- ORB SPEED SLIDER: arraste o marcador para ajustar a velocidade de voo.
-local speedPanel = frame(gui, "OrbSpeedPanel", UDim2.fromOffset(184, 42),
-    UDim2.new(0.5, -92, 1, -62), BLACK, 0.16)
+local speedPanel = frame(gui, "OrbSpeedPanel", UDim2.fromOffset(184, 48),
+    UDim2.new(0.5, -92, 1, -68), BLACK, 0.16)
 corner(speedPanel, 0.18)
 stroke(speedPanel, RED, 1.1, 0.18)
-local speedTitle = label(speedPanel, "OrbSpeedTitle", "ORBE SPEED  //  45",
-    UDim2.new(1, -12, 0, 15), UDim2.fromOffset(8, 2), 9, WHITE, Enum.Font.GothamBold)
+local speedDragBar = Instance.new("TextButton")
+speedDragBar.Name = "SpeedPanelDragBar"
+speedDragBar.Size = UDim2.new(1, 0, 0, 17)
+speedDragBar.Position = UDim2.fromOffset(0, 0)
+speedDragBar.BackgroundTransparency = 1
+speedDragBar.Text = "ORBE SPEED  //  MOVE"
+speedDragBar.TextColor3 = MUTED
+speedDragBar.TextSize = 7
+speedDragBar.Font = Enum.Font.GothamBold
+speedDragBar.Parent = speedPanel
+speedDragBar.ZIndex = 4
+local speedPanelDragging, speedPanelStart, speedPointerStart = false, nil, nil
+speedDragBar.InputBegan:Connect(function(input)
+    if botoesTravados then return end
+    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        speedPanelDragging = true
+        speedPointerStart = input.Position
+        speedPanelStart = speedPanel.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then speedPanelDragging = false end
+        end)
+    end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if speedPanelDragging and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
+        local delta = input.Position - speedPointerStart
+        speedPanel.Position = UDim2.new(speedPanelStart.X.Scale, speedPanelStart.X.Offset + delta.X,
+            speedPanelStart.Y.Scale, speedPanelStart.Y.Offset + delta.Y)
+    end
+end)
+local speedTitle = label(speedPanel, "OrbSpeedTitle", "SPEED // 45",
+    UDim2.new(1, -12, 0, 14), UDim2.fromOffset(8, 17), 9, WHITE, Enum.Font.GothamBold)
 local speedTrack = frame(speedPanel, "SpeedTrack", UDim2.new(1, -24, 0, 5),
-    UDim2.fromOffset(12, 27), MUTED, 0.25)
+    UDim2.fromOffset(12, 37), MUTED, 0.25)
 corner(speedTrack, 1)
 local speedFill = frame(speedTrack, "SpeedFill", UDim2.new(0, 0, 1, 0),
     UDim2.fromOffset(0, 0), RED, 0)
@@ -1087,11 +1152,10 @@ corner(radialLauncher, 1)
 stroke(radialLauncher, RED, 2, 0.08)
 
 local radialItems = {
-    {name = "PILOT", action = toggleOrbPilot},
-    {name = "RADAR", action = function() right.Visible = not right.Visible end},
-    {name = "TRACK", action = function() left.Visible = not left.Visible end},
-    {name = "DATA", action = function() infoPanel.Visible = not infoPanel.Visible end},
-    {name = "CORE", action = function() awarenessPanel.Visible = not awarenessPanel.Visible end},
+    {name = "RADAR", action = function() animateToggle(right) end},
+    {name = "TRACK", action = function() animateToggle(left) end},
+    {name = "DATA", action = function() animateToggle(infoPanel) end},
+    {name = "CORE", action = function() animateToggle(awarenessPanel) end},
     {name = "TRACE", action = toggleGhostTrace},
 }
 
@@ -1122,6 +1186,7 @@ end
 
 radialCore.Activated:Connect(function()
     if radialCore:GetAttribute("WasDragged") then return end
+    animateToggle(awarenessPanel)
     radialOpen = false
     radialMenu.Visible = false
 end)
@@ -1142,16 +1207,21 @@ end
 local fpsSmoothed = 60
 local trackerAccumulator = 0
 local telemetryAccumulator = 0
+local visualAccumulator = 0
 local cachedPingText = "--"
 RunService.RenderStepped:Connect(function(dt)
     if dt and dt > 0 then fpsSmoothed = fpsSmoothed * 0.9 + (1 / dt) * 0.1 end
-    scanSweep.Rotation = (os.clock() * 95) % 360
-    local scanRotation = (os.clock() * 22) % 360
-    for index, spoke in ipairs(scanSpokes) do
-        local angle = (index - 1) * 30 + scanRotation
-        local radians = math.rad(angle)
-        spoke.Position = UDim2.new(0.5, math.cos(radians) * 112, 0.5, math.sin(radians) * 112)
-        spoke.Rotation = angle
+    visualAccumulator += dt
+    if visualAccumulator >= (1 / 15) then
+        visualAccumulator %= (1 / 15)
+        scanSweep.Rotation = (os.clock() * 95) % 360
+        local scanRotation = (os.clock() * 22) % 360
+        for index, spoke in ipairs(scanSpokes) do
+            local angle = (index - 1) * 30 + scanRotation
+            local radians = math.rad(angle)
+            spoke.Position = UDim2.new(0.5, math.cos(radians) * 112, 0.5, math.sin(radians) * 112)
+            spoke.Rotation = angle
+        end
     end
 
     local camera = workspace.CurrentCamera
@@ -1190,8 +1260,8 @@ RunService.RenderStepped:Connect(function(dt)
 
     trackerAccumulator += dt
     telemetryAccumulator += dt
-    if trackerAccumulator >= 0.25 then
-        trackerAccumulator %= 0.25
+    if trackerAccumulator >= 0.35 then
+        trackerAccumulator %= 0.35
         local count = 0
         local visibleCount = 0
         local nearestPlayer, nearestRoot, nearestHum, nearestDistance
@@ -1308,4 +1378,86 @@ RunService.RenderStepped:Connect(function(dt)
     end
 end)
 
-print("[SUPERIOR ORB V28.1 DYNAMIC] Pilot/Trace touch fixes + speed max 320 + draggable buttons")
+-- HUD STYLE SWITCH: classic circular reticle or compact three-module console.
+local alternateHud = frame(gui, "AlternateHUD", UDim2.fromOffset(300, 112),
+    UDim2.new(0.5, -150, 0.5, -56), PANEL, 0.14)
+corner(alternateHud, 0.12)
+stroke(alternateHud, RED, 1.5, 0.12)
+label(alternateHud, "AltHudTitle", "SUPERIOR // COMMAND DECK", UDim2.new(1, -16, 0, 18),
+    UDim2.fromOffset(10, 5), 9, RED, Enum.Font.GothamBold)
+for i, titleText in ipairs({"CORE", "TRACE", "RADAR"}) do
+    local module = frame(alternateHud, "Module_" .. titleText, UDim2.fromOffset(84, 62),
+        UDim2.fromOffset(10 + (i - 1) * 94, 31), BLACK, 0.12)
+    corner(module, 0.12)
+    stroke(module, i == 1 and RED or WHITE, 1, 0.25)
+    label(module, "ModuleLabel", titleText, UDim2.new(1, -8, 0, 16),
+        UDim2.fromOffset(5, 5), 8, WHITE, Enum.Font.GothamBold)
+    local status = label(module, "ModuleStatus", "STANDBY", UDim2.new(1, -8, 0, 15),
+        UDim2.fromOffset(5, 29), 7, MUTED)
+    if titleText == "CORE" then status.Text = "ONLINE"
+    elseif titleText == "TRACE" then status.Text = "LOCAL PATH"
+    else status.Text = "SCANNING" end
+end
+alternateHud.Visible = false
+
+local hudStyle = 1
+local hudStyleButton = Instance.new("TextButton")
+hudStyleButton.Name = "HudStyleSwitch"
+hudStyleButton.Size = UDim2.fromOffset(76, 28)
+hudStyleButton.Position = UDim2.new(1, -88, 0, 112)
+hudStyleButton.BackgroundColor3 = BLACK
+hudStyleButton.BackgroundTransparency = 0.12
+hudStyleButton.Text = "HUD // 01"
+hudStyleButton.TextColor3 = WHITE
+hudStyleButton.TextSize = 9
+hudStyleButton.Font = Enum.Font.GothamBold
+hudStyleButton.ZIndex = 100
+hudStyleButton.Parent = gui
+corner(hudStyleButton, 0.2)
+stroke(hudStyleButton, RED, 1.2, 0.12)
+hudStyleButton.Activated:Connect(function()
+    if hudStyleButton:GetAttribute("WasDragged") then return end
+    hudStyle = hudStyle == 1 and 2 or 1
+    if hudStyle == 2 then
+        center.Visible = false
+        animateIn(alternateHud, 0.32)
+        hudStyleButton.Text = "HUD // 02"
+    else
+        alternateHud.Visible = false
+        animateIn(center, 0.32)
+        hudStyleButton.Text = "HUD // 01"
+    end
+end)
+
+-- Animation preference switch. Tap to disable/enable entry and exit effects.
+local animationButton = Instance.new("TextButton")
+animationButton.Name = "AnimationToggle"
+animationButton.Size = UDim2.fromOffset(76, 26)
+animationButton.Position = UDim2.new(1, -88, 0, 145)
+animationButton.BackgroundColor3 = BLACK
+animationButton.BackgroundTransparency = 0.12
+animationButton.Text = "FX // ON"
+animationButton.TextColor3 = RED
+animationButton.TextSize = 9
+animationButton.Font = Enum.Font.GothamBold
+animationButton.ZIndex = 100
+animationButton.Parent = gui
+corner(animationButton, 0.2)
+stroke(animationButton, RED, 1, 0.2)
+animationButton.Activated:Connect(function()
+    if animationButton:GetAttribute("WasDragged") then return end
+    animationsEnabled = not animationsEnabled
+    animationButton.Text = animationsEnabled and "FX // ON" or "FX // OFF"
+    animationButton.TextColor3 = animationsEnabled and RED or MUTED
+end)
+
+-- Initial holographic entrance sequence, staggered to avoid a single heavy burst.
+local introTargets = {left, right, center, infoPanel, awarenessPanel, speedPanel}
+for index, target in ipairs(introTargets) do
+    target.Visible = false
+    task.delay(0.08 * (index - 1), function()
+        if target and target.Parent then animateIn(target, 0.3) end
+    end)
+end
+
+print("[SUPERIOR ORB V28.2 DYNAMIC] Animated HUD + dual style + draggable speed panel + optimized decorative scan")
