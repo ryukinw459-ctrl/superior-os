@@ -96,6 +96,16 @@ addFade("VignetteLeft", UDim2.new(0, 285, 1, 0),
 addFade("VignetteRight", UDim2.new(0, 285, 1, 0),
     UDim2.new(1, -285, 0, 0), 180, sideFade)
 
+local sideSeal = {
+    NumberSequenceKeypoint.new(0, 0.70),
+    NumberSequenceKeypoint.new(0.42, 0.86),
+    NumberSequenceKeypoint.new(1, 1)
+}
+addFade("VignetteSealLeft", UDim2.new(0, 92, 1, 0),
+    UDim2.new(0, 0, 0, 0), 0, sideSeal)
+addFade("VignetteSealRight", UDim2.new(0, 92, 1, 0),
+    UDim2.new(1, -92, 0, 0), 180, sideSeal)
+
 addFade("VignetteTop", UDim2.new(1, 0, 0, 180),
     UDim2.new(0, 0, 0, 0), 90, horizontalFade)
 addFade("VignetteBottom", UDim2.new(1, 0, 0, 180),
@@ -161,9 +171,25 @@ local function line(parent, name, size, pos, color, rotation, transparency)
     return f
 end
 
--- ANIMATION SYSTEM: full holographic transitions for panels and feature windows.
+-- ANIMATION SYSTEM: consistent holographic transitions for every feature.
 local animationsEnabled = true
 local animationTokens = {}
+local activeTweens = {}
+local animationStates = {}
+
+local function playAnimationTween(target, info, goals)
+    if activeTweens[target] then
+        activeTweens[target]:Cancel()
+        activeTweens[target] = nil
+    end
+    local tween = TweenService:Create(target, info, goals)
+    activeTweens[target] = tween
+    tween.Completed:Connect(function()
+        if activeTweens[target] == tween then activeTweens[target] = nil end
+    end)
+    tween:Play()
+    return tween
+end
 
 local function getVisualParts(root)
     local parts = {root}
@@ -212,7 +238,11 @@ local function setVisualTree(root, entering, duration)
         elseif part:IsA("UIStroke") then
             goals.Transparency = entering and part:GetAttribute("AnimBaseStroke") or 1
         end
-        TweenService:Create(part, info, goals):Play()
+
+        if entering then
+            for property in pairs(goals) do part[property] = 1 end
+        end
+        playAnimationTween(part, info, goals)
     end
 end
 
@@ -221,37 +251,41 @@ local function nextAnimationToken(obj)
     return animationTokens[obj]
 end
 
+local function restoreVisualTree(root)
+    for _, part in ipairs(getVisualParts(root)) do
+        cacheVisualState(part)
+        if part:IsA("GuiObject") then
+            part.BackgroundTransparency = part:GetAttribute("AnimBaseBackground")
+            if part:IsA("TextLabel") or part:IsA("TextButton") or part:IsA("TextBox") then
+                part.TextTransparency = part:GetAttribute("AnimBaseText")
+            end
+            if part:IsA("ImageLabel") or part:IsA("ImageButton") then
+                part.ImageTransparency = part:GetAttribute("AnimBaseImage")
+            end
+        elseif part:IsA("UIStroke") then
+            part.Transparency = part:GetAttribute("AnimBaseStroke")
+        end
+    end
+end
+
 local function animateIn(obj, duration)
     if not obj or not obj.Parent then return end
     nextAnimationToken(obj)
     local targetPosition = obj.Position
     obj.Visible = true
     if not animationsEnabled then
-        for _, part in ipairs(getVisualParts(obj)) do
-            cacheVisualState(part)
-            if part:IsA("GuiObject") then
-                part.BackgroundTransparency = part:GetAttribute("AnimBaseBackground")
-                if part:IsA("TextLabel") or part:IsA("TextButton") or part:IsA("TextBox") then
-                    part.TextTransparency = part:GetAttribute("AnimBaseText")
-                end
-                if part:IsA("ImageLabel") or part:IsA("ImageButton") then
-                    part.ImageTransparency = part:GetAttribute("AnimBaseImage")
-                end
-            elseif part:IsA("UIStroke") then
-                part.Transparency = part:GetAttribute("AnimBaseStroke")
-            end
-        end
+        restoreVisualTree(obj)
         return
     end
     local scale = obj:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
     scale.Parent = obj
+    animationStates[obj] = {Position = targetPosition, Scale = scale}
     scale.Scale = 0.92
     obj.Position = targetPosition + UDim2.fromOffset(0, 18)
-    setVisualTree(obj, false, 0)
     local speed = duration or 0.34
     local info = TweenInfo.new(speed, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-    TweenService:Create(obj, info, {Position = targetPosition}):Play()
-    TweenService:Create(scale, info, {Scale = 1}):Play()
+    playAnimationTween(obj, info, {Position = targetPosition})
+    playAnimationTween(scale, info, {Scale = 1})
     setVisualTree(obj, true, speed)
 end
 
@@ -259,6 +293,7 @@ local function animateToggle(obj)
     if not obj or not obj.Parent then return end
     if obj.Visible then
         if not animationsEnabled then
+            nextAnimationToken(obj)
             obj.Visible = false
             return
         end
@@ -266,20 +301,40 @@ local function animateToggle(obj)
         local targetPosition = obj.Position
         local scale = obj:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
         scale.Parent = obj
+        animationStates[obj] = {Position = targetPosition, Scale = scale}
         local duration = 0.22
         local info = TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-        TweenService:Create(obj, info, {Position = targetPosition + UDim2.fromOffset(0, -14)}):Play()
-        TweenService:Create(scale, info, {Scale = 0.96}):Play()
+        playAnimationTween(obj, info, {Position = targetPosition + UDim2.fromOffset(0, -14)})
+        playAnimationTween(scale, info, {Scale = 0.96})
         setVisualTree(obj, false, duration)
-        task.delay(duration + 0.02, function()
+        task.delay(duration + 0.03, function()
             if obj and obj.Parent and animationTokens[obj] == token then
                 obj.Visible = false
                 obj.Position = targetPosition
                 scale.Scale = 1
+                animationStates[obj] = nil
             end
         end)
     else
         animateIn(obj, 0.34)
+    end
+end
+
+local function setAnimationsEnabled(enabled)
+    animationsEnabled = enabled
+    if enabled then return end
+    for target, tween in pairs(activeTweens) do
+        tween:Cancel()
+        activeTweens[target] = nil
+    end
+    for obj, state in pairs(animationStates) do
+        if obj and obj.Parent then
+            nextAnimationToken(obj)
+            obj.Position = state.Position
+            if state.Scale and state.Scale.Parent then state.Scale.Scale = 1 end
+            restoreVisualTree(obj)
+        end
+        animationStates[obj] = nil
     end
 end
 
@@ -381,29 +436,41 @@ local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, co
 
     local expanded = true
     local originalVisible = {}
+    local legacyTitle = panel:FindFirstChild("MiniMapTitle")
+    if legacyTitle then legacyTitle.Visible = false end
     for _, child in ipairs(panel:GetChildren()) do
         if child ~= header and child:IsA("GuiObject") then
             originalVisible[child] = child.Visible
         end
     end
 
+    local sizeTween
     toggle.Activated:Connect(function()
         if toggle:GetAttribute("WasDragged") then return end
         expanded = not expanded
+        local targetSize = expanded and expandedSize or collapsedSize
+        if sizeTween then sizeTween:Cancel() end
+        sizeTween = TweenService:Create(panel,
+            TweenInfo.new(0.24, Enum.EasingStyle.Quad, expanded and Enum.EasingDirection.Out or Enum.EasingDirection.In),
+            {Size = targetSize})
+        sizeTween:Play()
         if expanded then
-            panel.Size = expandedSize
-            title.Text = titleText
             toggle.Text = "−"
             for child, wasVisible in pairs(originalVisible) do
-                if child and child.Parent == panel then child.Visible = wasVisible end
+                if child and child.Parent == panel and child ~= header then
+                    child.Visible = wasVisible
+                    if wasVisible then animateIn(child, 0.24) end
+                end
             end
         else
-            for child in pairs(originalVisible) do
-                if child and child.Parent == panel then child.Visible = false end
-            end
-            panel.Size = collapsedSize
-            title.Text = titleText
             toggle.Text = "+"
+            task.delay(0.16, function()
+                if not expanded then
+                    for child in pairs(originalVisible) do
+                        if child and child.Parent == panel then child.Visible = false end
+                    end
+                end
+            end)
         end
     end)
 
@@ -1001,7 +1068,8 @@ local function toggleOrbPilot()
             controlandoBolinha = true
             mainBtn.Text = "RETURN"
             mainBtn.TextColor3 = WHITE
-            upBtn.Visible, downBtn.Visible = true, true
+            animateIn(upBtn, 0.22)
+            animateIn(downBtn, 0.22)
             local cam = workspace.CurrentCamera
             if cam then cam.CameraSubject = bolinha end
         end)
@@ -1021,7 +1089,8 @@ local function toggleOrbPilot()
         root.Anchored = false
         mainBtn.Text = "ORBE\nPILOTAR"
         mainBtn.TextColor3 = RED
-        upBtn.Visible, downBtn.Visible = false, false
+        animateToggle(upBtn)
+        animateToggle(downBtn)
         direcaoVertical = 0
         local cam = workspace.CurrentCamera
         if cam then cam.CameraSubject = hum end
@@ -1289,12 +1358,13 @@ radialCore.Activated:Connect(function()
     if radialCore:GetAttribute("WasDragged") then return end
     animateToggle(awarenessPanel)
     radialOpen = false
-    radialMenu.Visible = false
+    animateToggle(radialMenu)
+    radialOpen = false
 end)
 radialLauncher.Activated:Connect(function()
     if radialLauncher:GetAttribute("WasDragged") then return end
     radialOpen = not radialOpen
-    radialMenu.Visible = radialOpen
+    if radialOpen then animateIn(radialMenu, 0.28) else animateToggle(radialMenu) end
 end)
 
 -- V28 Dynamic: every GUI button can be repositioned while the global switch is in MOVE.
@@ -1526,11 +1596,11 @@ hudStyleButton.Activated:Connect(function()
     if hudStyleButton:GetAttribute("WasDragged") then return end
     hudStyle = hudStyle == 1 and 2 or 1
     if hudStyle == 2 then
-        center.Visible = false
+        animateToggle(center)
         animateIn(alternateHud, 0.32)
         hudStyleButton.Text = "HUD // 02"
     else
-        alternateHud.Visible = false
+        animateToggle(alternateHud)
         animateIn(center, 0.32)
         hudStyleButton.Text = "HUD // 01"
     end
@@ -1553,7 +1623,7 @@ corner(animationButton, 0.2)
 stroke(animationButton, RED, 1, 0.2)
 animationButton.Activated:Connect(function()
     if animationButton:GetAttribute("WasDragged") then return end
-    animationsEnabled = not animationsEnabled
+    setAnimationsEnabled(not animationsEnabled)
     animationButton.Text = animationsEnabled and "FX // ON" or "FX // OFF"
     animationButton.TextColor3 = animationsEnabled and RED or MUTED
 end)
@@ -1575,4 +1645,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
     end
 end
 
-print("[SUPERIOR ORB V28.4 DYNAMIC] Full-panel holographic transitions + animated HIDE/SHOW + feature open/close")
+print("[SUPERIOR ORB V28.5 DYNAMIC] Full-panel holographic transitions + animated HIDE/SHOW + feature open/close")
