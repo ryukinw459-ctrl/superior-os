@@ -1,4 +1,4 @@
--- [[ SUPERIOR ORB V29.4 - RADIAL ACTION FIX ]]
+-- [[ SUPERIOR ORB V29.6 - RADIAL TOUCH INPUT FIX ]]
 -- Visual local HUD + player visibility markers + companion/pilot orb.
 -- Markers only appear for players on-screen with clear line of sight.
 
@@ -1529,15 +1529,38 @@ for index, item in ipairs(radialItems) do
     local nodeStroke = stroke(node, RED, 1.6, 0.08)
     radialNodes[#radialNodes + 1] = {Button = node, Stroke = nodeStroke, TargetSize = node.Size}
     node.AutoButtonColor = false
-    node.Activated:Connect(function()
-        if node:GetAttribute("WasDragged") then return end
-        -- Run the selected command first, then clear the radial overlay so the
-        -- resulting panel state is immediately visible and the next tap is clean.
-        local ok = pcall(item.action)
-        if ok and setRadialOpen then
+    node.Active = true
+    node.Selectable = false
+
+    -- Delta/mobile compatibility: some touch executors fail to forward
+    -- TextButton.Activated consistently. InputEnded is the primary tap path;
+    -- Activated remains as a fallback. A short debounce prevents double runs.
+    local radialTapLocked = false
+    local function activateRadialItem()
+        if radialTapLocked then return end
+        radialTapLocked = true
+
+        local ok, err = pcall(item.action)
+        -- Always dismiss the menu after a tap, even if a feature action errors.
+        if setRadialOpen then
             setRadialOpen(false)
         end
+        if not ok then
+            warn("[SUPERIOR ORB] Radial action failed (" .. item.name .. "): " .. tostring(err))
+        end
+
+        task.delay(0.35, function()
+            radialTapLocked = false
+        end)
+    end
+
+    node.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            activateRadialItem()
+        end
     end)
+    node.Activated:Connect(activateRadialItem)
 end
 
 local radialTransition = 0
@@ -1967,4 +1990,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
 end
 
 -- V29.3: cohesive HUD styling, staggered radial choreography and mobile command dock.
-print("[SUPERIOR ORB V29.5] Radial actions fixed + TRACE command routing")
+print("[SUPERIOR ORB V29.6] Radial touch input + guaranteed menu dismissal")
