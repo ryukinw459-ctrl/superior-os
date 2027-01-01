@@ -50,8 +50,10 @@ local function updateHudScale()
     local camera = workspace.CurrentCamera
     if not camera then return end
     local viewport = camera.ViewportSize
-    local fit = math.min(viewport.X / 900, viewport.Y / 600)
-    hudScale.Scale = math.clamp(fit, 0.72, 1)
+    -- Scale from width only: short landscape height must not shrink the whole HUD.
+    -- Keep a generous floor on phones so controls remain comfortably touch-sized.
+    local fit = viewport.X / 900
+    hudScale.Scale = math.clamp(fit, 0.92, 1.12)
 end
 
 updateHudScale()
@@ -1749,4 +1751,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
 end
 
 -- V28.8: only the TRACE history panel is draggable; radial controls stay fixed.
-print("[SUPERIOR ORB V28.10 DYNAMIC] Responsive HUD scale + layered instrument bezel + cinematic telemetry rails")
+print("[SUPERIOR ORB V28.11 DYNAMIC] Mobile-friendly scale floor + layered instrument bezel + cinematic telemetry rails")
