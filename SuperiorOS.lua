@@ -39,22 +39,21 @@ gui.IgnoreGuiInset = true
 gui.DisplayOrder = 25
 gui.Parent = PlayerGui
 
--- SOFT FULL-SCREEN VIGNETTE: low-intensity tint plus continuous edge fades.
--- Separate corner fades overlap the side and horizontal fades to prevent empty gaps.
+-- SOFT EDGE VIGNETTE: four subtle fades, no stacked corner overlays.
+-- The inner edge fades to fully transparent, while the screen edge stays gently tinted.
 local screenTint = Instance.new("Frame")
 screenTint.Name = "VignetteScreenTint"
 screenTint.Size = UDim2.fromScale(1, 1)
 screenTint.Position = UDim2.fromScale(0, 0)
 screenTint.BackgroundColor3 = Color3.fromRGB(155, 18, 32)
-screenTint.BackgroundTransparency = 0.978
+screenTint.BackgroundTransparency = 1
 screenTint.BorderSizePixel = 0
 screenTint.Active = false
 screenTint.ZIndex = 2
 screenTint.Parent = gui
 
 local VIGNETTE_RED = Color3.fromRGB(175, 20, 38)
-
-local function addFade(name, size, position, rotation, transparencyPoints)
+local function addEdgeFade(name, size, position, rotation, reverse)
     local edge = Instance.new("Frame")
     edge.Name = name
     edge.Size = size
@@ -66,62 +65,34 @@ local function addFade(name, size, position, rotation, transparencyPoints)
     edge.ZIndex = 3
     edge.Parent = gui
 
+    local points
+    if reverse then
+        points = {
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(1, 0.90)
+        }
+    else
+        points = {
+            NumberSequenceKeypoint.new(0, 0.90),
+            NumberSequenceKeypoint.new(1, 1)
+        }
+    end
     local gradient = Instance.new("UIGradient")
     gradient.Rotation = rotation
     gradient.Color = ColorSequence.new(VIGNETTE_RED, VIGNETTE_RED)
-    gradient.Transparency = NumberSequence.new(transparencyPoints)
+    gradient.Transparency = NumberSequence.new(points)
     gradient.Parent = edge
     return edge
 end
 
-local sideFade = {
-    NumberSequenceKeypoint.new(0, 0.78),
-    NumberSequenceKeypoint.new(0.35, 0.88),
-    NumberSequenceKeypoint.new(0.78, 0.97),
-    NumberSequenceKeypoint.new(1, 1)
-}
-local horizontalFade = {
-    NumberSequenceKeypoint.new(0, 0.84),
-    NumberSequenceKeypoint.new(0.42, 0.93),
-    NumberSequenceKeypoint.new(1, 1)
-}
-local cornerFade = {
-    NumberSequenceKeypoint.new(0, 0.80),
-    NumberSequenceKeypoint.new(0.45, 0.91),
-    NumberSequenceKeypoint.new(1, 1)
-}
-
-addFade("VignetteLeft", UDim2.new(0, 285, 1, 0),
-    UDim2.new(0, 0, 0, 0), 0, sideFade)
-addFade("VignetteRight", UDim2.new(0, 285, 1, 0),
-    UDim2.new(1, -285, 0, 0), 180, sideFade)
-
--- Extra side seals cover narrow gaps on both screen edges on tall/mobile layouts.
-local sideSeal = {
-    NumberSequenceKeypoint.new(0, 0.48),
-    NumberSequenceKeypoint.new(0.38, 0.72),
-    NumberSequenceKeypoint.new(0.78, 0.94),
-    NumberSequenceKeypoint.new(1, 1)
-}
-addFade("VignetteSealLeft", UDim2.new(0.19, 0, 1, 0),
-    UDim2.new(0, 0, 0, 0), 0, sideSeal)
-addFade("VignetteSealRight", UDim2.new(0.19, 0, 1, 0),
-    UDim2.new(1, 0, 0, 0), 180, sideSeal)
-
-addFade("VignetteTop", UDim2.new(1, 0, 0, 180),
-    UDim2.new(0, 0, 0, 0), 90, horizontalFade)
-addFade("VignetteBottom", UDim2.new(1, 0, 0, 180),
-    UDim2.new(0, 0, 1, -180), 270, horizontalFade)
-
--- Diagonal corner coverage: closes the four small gaps where edge fades meet.
-addFade("VignetteCornerTL", UDim2.fromOffset(300, 190),
-    UDim2.fromOffset(0, 0), 45, cornerFade)
-addFade("VignetteCornerTR", UDim2.fromOffset(300, 190),
-    UDim2.new(1, -300, 0, 0), 135, cornerFade)
-addFade("VignetteCornerBL", UDim2.fromOffset(300, 190),
-    UDim2.new(0, 0, 1, -190), -45, cornerFade)
-addFade("VignetteCornerBR", UDim2.fromOffset(300, 190),
-    UDim2.new(1, -300, 1, -190), -135, cornerFade)
+addEdgeFade("VignetteLeft", UDim2.new(0.22, 0, 1, 0),
+    UDim2.new(0, 0, 0, 0), 0, false)
+addEdgeFade("VignetteRight", UDim2.new(0.22, 0, 1, 0),
+    UDim2.new(0.78, 0, 0, 0), 0, true)
+addEdgeFade("VignetteTop", UDim2.new(1, 0, 0.20, 0),
+    UDim2.new(0, 0, 0, 0), 90, false)
+addEdgeFade("VignetteBottom", UDim2.new(1, 0, 0.20, 0),
+    UDim2.new(0, 0, 0.80, 0), 90, true)
 
 local function corner(obj, scale)
     local c = Instance.new("UICorner")
@@ -1659,4 +1630,8 @@ for _, descendant in ipairs(gui:GetDescendants()) do
     end
 end
 
-print("[SUPERIOR ORB V28.6 DYNAMIC] Fixed FX transparency + animated feature collapse + clean mini-map header + dual side vignette seals")
+-- Explicit registration for the two requested controls (idempotent).
+tornarMovel(radialCore)
+tornarMovel(traceButton)
+
+print("[SUPERIOR ORB V28.7 DYNAMIC] Draggable CORE/TRACE controls + soft four-edge vignette")
