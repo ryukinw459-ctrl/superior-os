@@ -1659,4 +1659,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
     end
 end
 
-print("[SUPERIOR ORB V28.6 DYNAMIC] Consistent feature transitions + FX toggle fix + sealed side vignette")
+print("[SUPERIOR ORB V28.6 DYNAMIC] Fixed FX transparency + animated feature collapse + clean mini-map header + dual side vignette seals")
