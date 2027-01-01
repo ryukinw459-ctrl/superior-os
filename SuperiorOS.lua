@@ -250,8 +250,10 @@ end
 
 local function animateIn(obj, duration)
     if not obj or not obj.Parent then return end
+    -- Reuse the last known resting position if an earlier transition was interrupted.
+    local previousState = animationStates[obj]
+    local targetPosition = previousState and previousState.Position or obj.Position
     nextAnimationToken(obj)
-    local targetPosition = obj.Position
     obj.Visible = true
     if not animationsEnabled then
         restoreVisualTree(obj)
@@ -277,8 +279,9 @@ local function animateToggle(obj)
             obj.Visible = false
             return
         end
+        local previousState = animationStates[obj]
+        local targetPosition = previousState and previousState.Position or obj.Position
         local token = nextAnimationToken(obj)
-        local targetPosition = obj.Position
         local scale = obj:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
         scale.Parent = obj
         animationStates[obj] = {Position = targetPosition, Scale = scale}
@@ -1681,4 +1684,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
 end
 
 -- V28.8: only the TRACE history panel is draggable; radial controls stay fixed.
-print("[SUPERIOR ORB V28.8 DYNAMIC] Draggable TRACE history panel + fixed radial controls + refined vignette")
+print("[SUPERIOR ORB V28.9 DYNAMIC] Stable HIDE/SHOW animation positions + draggable TRACE history panel + refined vignette")
