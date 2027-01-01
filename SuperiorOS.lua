@@ -833,7 +833,7 @@ corner(mainBtn, 1); stroke(mainBtn, RED, 2, 0.05)
 local UserInputService = game:GetService("UserInputService")
 local botoesTravados = true
 
-local function tornarMovel(button)
+local function tornarMovel(button, alwaysMovable)
     if button:GetAttribute("DragHandlerRegistered") then return end
     button:SetAttribute("DragHandlerRegistered", true)
     local dragging = false
@@ -843,7 +843,8 @@ local function tornarMovel(button)
     local moved = false
 
     button.InputBegan:Connect(function(input)
-        if botoesTravados then return end
+        -- The radial ORB launcher has independent dragging, even while the HUD is LOCKed.
+        if botoesTravados and not alwaysMovable then return end
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
@@ -1483,7 +1484,7 @@ radialLauncher.Activated:Connect(function()
     if radialOpen then animateIn(radialMenu, 0.28) else animateToggle(radialMenu) end
 end)
 -- Only the ORB launcher itself is draggable; radial menu entries remain fixed.
-tornarMovel(radialLauncher)
+tornarMovel(radialLauncher, true)
 rememberHudPosition(radialLauncher)
 
 -- V28 Dynamic: every GUI button can be repositioned while the global switch is in MOVE.
