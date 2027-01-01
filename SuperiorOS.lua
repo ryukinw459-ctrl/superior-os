@@ -1,4 +1,4 @@
--- [[ SUPERIOR ORB V29.7 - RADIAL TOUCH INPUT FIX ]]
+-- [[ SUPERIOR ORB V30.0 - RADIAL TOUCH INPUT FIX ]]
 -- Visual local HUD + player visibility markers + companion/pilot orb.
 -- Markers only appear for players on-screen with clear line of sight.
 
@@ -1498,14 +1498,131 @@ radialLauncher.Parent = gui
 corner(radialLauncher, 1)
 stroke(radialLauncher, RED, 2, 0.08)
 
+-- V30 ADAPTIVE FOCUS: selected modules move to center while visible
+-- companion modules shrink into an orbital layout. Original layout is restored
+-- before changing focus, so user drag positions are preserved.
+local focusModules = {
+    {Name = "RADAR", Panel = right},
+    {Name = "TRACK", Panel = left},
+    {Name = "DATA", Panel = infoPanel},
+    {Name = "CORE", Panel = awarenessPanel},
+    {Name = "TRACE", Panel = tracePanel},
+}
+local focusActive = nil
+local focusSaved = {}
+local focusScaleObjects = {}
+local focusExit = Instance.new("TextButton")
+focusExit.Name = "AdaptiveFocusExit"
+focusExit.Size = UDim2.fromOffset(104, 30)
+focusExit.AnchorPoint = Vector2.new(0.5, 1)
+focusExit.Position = UDim2.new(0.5, 0, 1, -18)
+focusExit.BackgroundColor3 = BLACK
+focusExit.BackgroundTransparency = 0.08
+focusExit.BorderSizePixel = 0
+focusExit.Text = "EXIT FOCUS"
+focusExit.TextColor3 = WHITE
+focusExit.TextSize = 9
+focusExit.Font = Enum.Font.GothamBold
+focusExit.Visible = false
+focusExit.ZIndex = 110
+focusExit.Parent = gui
+corner(focusExit, 0.3)
+local focusExitStroke = stroke(focusExit, RED, 1.5, 0.08)
+
+local function restoreAdaptiveFocus()
+    if not focusActive then return end
+    for _, entry in ipairs(focusModules) do
+        local panel = entry.Panel
+        local saved = focusSaved[panel]
+        local scale = focusScaleObjects[panel]
+        if panel and panel.Parent and saved then
+            panel.Visible = saved.Visible
+            panel.Position = saved.Position
+            if scale then
+                playAnimationTween(scale, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                    {Scale = saved.Scale})
+            end
+            if saved.Visible then
+                playAnimationTween(panel, TweenInfo.new(0.26, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+                    {Position = saved.Position})
+            end
+        end
+    end
+    focusActive = nil
+    table.clear(focusSaved)
+    focusExit.Visible = false
+end
+
+local function focusModule(targetPanel, moduleName)
+    if focusActive == targetPanel then
+        restoreAdaptiveFocus()
+        return
+    end
+    restoreAdaptiveFocus()
+    focusActive = targetPanel
+
+    local orbitPositions = {
+        UDim2.new(0, 12, 0, 54),
+        UDim2.new(1, -12, 0, 54),
+        UDim2.new(0, 12, 1, -54),
+        UDim2.new(1, -12, 1, -54),
+        UDim2.new(0.5, 0, 1, -62),
+    }
+    local orbitIndex = 0
+    for _, entry in ipairs(focusModules) do
+        local panel = entry.Panel
+        if panel and panel.Parent then
+            local scale = panel:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+            scale.Name = "AdaptiveFocusScale"
+            scale.Parent = panel
+            focusScaleObjects[panel] = scale
+            focusSaved[panel] = {
+                Position = hudPositionMemory[panel] or panel.Position,
+                Visible = panel.Visible,
+                Scale = scale.Scale,
+            }
+            if panel == targetPanel then
+                panel.Visible = true
+                local width = panel.AbsoluteSize.X
+                local height = panel.AbsoluteSize.Y
+                local fit = math.min(1.22, math.min((workspace.CurrentCamera.ViewportSize.X - 36) / math.max(width, 1),
+                    (workspace.CurrentCamera.ViewportSize.Y - 120) / math.max(height, 1)))
+                playAnimationTween(panel, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+                    {Position = UDim2.new(0.5, -width / 2, 0.5, -height / 2)})
+                playAnimationTween(scale, TweenInfo.new(0.34, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+                    {Scale = math.max(1.08, fit)})
+            elseif panel.Visible then
+                orbitIndex += 1
+                local pos = orbitPositions[orbitIndex] or UDim2.new(0.5, 0, 0, 50)
+                playAnimationTween(panel, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+                    {Position = pos})
+                playAnimationTween(scale, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+                    {Scale = 0.62})
+            end
+        end
+    end
+    focusExit.Text = "EXIT " .. string.upper(moduleName)
+    focusExit.Visible = true
+    focusExit.TextTransparency = 1
+    playAnimationTween(focusExit, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        {TextTransparency = 0})
+    playAnimationTween(focusExitStroke, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        {Transparency = 0.08})
+end
+
+focusExit.Activated:Connect(restoreAdaptiveFocus)
+
 local radialNodes = {}
 local setRadialOpen
 local radialItems = {
-    {name = "RADAR", action = function() animateToggle(right) end},
-    {name = "TRACK", action = function() animateToggle(left) end},
-    {name = "DATA", action = function() animateToggle(infoPanel) end},
-    {name = "CORE", action = function() animateToggle(awarenessPanel) end},
-    {name = "TRACE", action = toggleGhostTrace},
+    {name = "RADAR", action = function() focusModule(right, "RADAR") end},
+    {name = "TRACK", action = function() focusModule(left, "TRACK") end},
+    {name = "DATA", action = function() focusModule(infoPanel, "DATA") end},
+    {name = "CORE", action = function() focusModule(awarenessPanel, "CORE") end},
+    {name = "TRACE", action = function()
+        if not ghostTraceEnabled then toggleGhostTrace() end
+        focusModule(tracePanel, "TRACE")
+    end},
 }
 
 for index, item in ipairs(radialItems) do
@@ -1991,4 +2108,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
 end
 
 -- V29.3: cohesive HUD styling, staggered radial choreography and mobile command dock.
-print("[SUPERIOR ORB V29.7] Radial node animation restore + mobile touch input")
+print("[SUPERIOR ORB V30.0] Adaptive focus layout + radial mobile input")
