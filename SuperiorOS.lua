@@ -69,11 +69,11 @@ local function addEdgeFade(name, size, position, rotation, reverse)
     if reverse then
         points = {
             NumberSequenceKeypoint.new(0, 1),
-            NumberSequenceKeypoint.new(1, 0.90)
+            NumberSequenceKeypoint.new(1, 0.86)
         }
     else
         points = {
-            NumberSequenceKeypoint.new(0, 0.90),
+            NumberSequenceKeypoint.new(0, 0.86),
             NumberSequenceKeypoint.new(1, 1)
         }
     end
@@ -85,14 +85,14 @@ local function addEdgeFade(name, size, position, rotation, reverse)
     return edge
 end
 
-addEdgeFade("VignetteLeft", UDim2.new(0.22, 0, 1, 0),
+addEdgeFade("VignetteLeft", UDim2.new(0.16, 0, 1, 0),
     UDim2.new(0, 0, 0, 0), 0, false)
 addEdgeFade("VignetteRight", UDim2.new(0.22, 0, 1, 0),
-    UDim2.new(0.78, 0, 0, 0), 0, true)
-addEdgeFade("VignetteTop", UDim2.new(1, 0, 0.20, 0),
+    UDim2.new(0.84, 0, 0, 0), 0, true)
+addEdgeFade("VignetteTop", UDim2.new(1, 0, 0.16, 0),
     UDim2.new(0, 0, 0, 0), 90, false)
 addEdgeFade("VignetteBottom", UDim2.new(1, 0, 0.20, 0),
-    UDim2.new(0, 0, 0.80, 0), 90, true)
+    UDim2.new(0, 0, 0.84, 0), 90, true)
 
 local function corner(obj, scale)
     local c = Instance.new("UICorner")
@@ -1152,10 +1152,50 @@ local tracePanel = frame(gui, "TraceFeaturePanel", UDim2.fromOffset(190, 62),
     UDim2.new(0.5, -95, 0, 42), PANEL, 0.14)
 corner(tracePanel, 0.1)
 stroke(tracePanel, RED, 1.2, 0.15)
-label(tracePanel, "TracePanelTitle", "TRACE // LOCAL HISTORY", UDim2.new(1, -12, 0, 18),
-    UDim2.fromOffset(8, 5), 9, RED, Enum.Font.GothamBold)
+local tracePanelTitle = Instance.new("TextButton")
+tracePanelTitle.Name = "TracePanelTitle"
+tracePanelTitle.Size = UDim2.new(1, -12, 0, 22)
+tracePanelTitle.Position = UDim2.fromOffset(6, 3)
+tracePanelTitle.BackgroundTransparency = 1
+tracePanelTitle.BorderSizePixel = 0
+tracePanelTitle.Text = "TRACE // LOCAL HISTORY"
+tracePanelTitle.TextXAlignment = Enum.TextXAlignment.Left
+tracePanelTitle.TextColor3 = RED
+tracePanelTitle.TextSize = 9
+tracePanelTitle.Font = Enum.Font.GothamBold
+tracePanelTitle.Active = true
+tracePanelTitle.Parent = tracePanel
 local tracePanelStatus = label(tracePanel, "TracePanelStatus", "STATUS // STANDBY",
     UDim2.new(1, -12, 0, 16), UDim2.fromOffset(8, 29), 8, WHITE)
+-- Drag the entire TRACE // LOCAL HISTORY panel from its title bar.
+do
+    local dragging, dragInput, dragStart, panelStart = false, nil, nil, nil
+    tracePanelTitle.InputBegan:Connect(function(input)
+        if botoesTravados then return end
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            panelStart = tracePanel.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end)
+    tracePanelTitle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input == dragInput or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            tracePanel.Position = UDim2.new(
+                panelStart.X.Scale, panelStart.X.Offset + delta.X,
+                panelStart.Y.Scale, panelStart.Y.Offset + delta.Y
+            )
+        end
+    end)
+end
 tracePanel.Visible = false
 local lastCheckpoint = 0
 local visibleNow = {}
@@ -1355,7 +1395,12 @@ end)
 -- V28 Dynamic: every GUI button can be repositioned while the global switch is in MOVE.
 -- The speed knob is excluded because dragging it changes the ORB speed directly.
 for _, descendant in ipairs(gui:GetDescendants()) do
-    if descendant:IsA("TextButton") and descendant ~= speedKnob and descendant ~= speedDragBar then
+    if descendant:IsA("TextButton")
+    and descendant ~= speedKnob
+    and descendant ~= speedDragBar
+    and descendant ~= tracePanelTitle
+    and descendant ~= traceButton
+    and not descendant:IsDescendantOf(radialMenu) then
         tornarMovel(descendant)
     end
 end
@@ -1625,13 +1670,15 @@ end
 -- Register controls created after the initial GUI pass (HUD style + FX switches).
 -- Drag registration is idempotent, so existing controls keep their original handlers.
 for _, descendant in ipairs(gui:GetDescendants()) do
-    if descendant:IsA("TextButton") and descendant ~= speedKnob and descendant ~= speedDragBar then
+    if descendant:IsA("TextButton")
+    and descendant ~= speedKnob
+    and descendant ~= speedDragBar
+    and descendant ~= tracePanelTitle
+    and descendant ~= traceButton
+    and not descendant:IsDescendantOf(radialMenu) then
         tornarMovel(descendant)
     end
 end
 
--- Explicit registration for the two requested controls (idempotent).
-tornarMovel(radialCore)
-tornarMovel(traceButton)
-
-print("[SUPERIOR ORB V28.7 DYNAMIC] Draggable CORE/TRACE controls + soft four-edge vignette")
+-- V28.8: only the TRACE history panel is draggable; radial controls stay fixed.
+print("[SUPERIOR ORB V28.8 DYNAMIC] Draggable TRACE history panel + fixed radial controls + refined vignette")
