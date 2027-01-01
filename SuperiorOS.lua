@@ -1408,17 +1408,23 @@ stroke(alternateHud, RED, 1.5, 0.12)
 label(alternateHud, "AltHudTitle", "SUPERIOR // COMMAND DECK", UDim2.new(1, -16, 0, 18),
     UDim2.fromOffset(10, 5), 9, RED, Enum.Font.GothamBold)
 for i, titleText in ipairs({"CORE", "TRACE", "RADAR"}) do
-    local module = frame(alternateHud, "Module_" .. titleText, UDim2.fromOffset(84, 62),
-        UDim2.fromOffset(10 + (i - 1) * 94, 31), BLACK, 0.12)
-    corner(module, 0.12)
-    stroke(module, i == 1 and RED or WHITE, 1, 0.25)
-    label(module, "ModuleLabel", titleText, UDim2.new(1, -8, 0, 16),
-        UDim2.fromOffset(5, 5), 8, WHITE, Enum.Font.GothamBold)
-    local status = label(module, "ModuleStatus", "STANDBY", UDim2.new(1, -8, 0, 15),
-        UDim2.fromOffset(5, 29), 7, MUTED)
+    local module = frame(alternateHud, "Module_" .. titleText, UDim2.fromOffset(64, 64),
+        UDim2.fromOffset(24 + (i - 1) * 94, 28), BLACK, 0.12)
+    corner(module, 1)
+    stroke(module, i == 1 and RED or WHITE, 1.2, 0.22)
+    local innerRing = frame(module, "ModuleRing", UDim2.fromOffset(48, 48),
+        UDim2.new(0.5, -24, 0.5, -24), BLACK, 1)
+    corner(innerRing, 1)
+    stroke(innerRing, RED, 0.8, 0.48)
+    local moduleTitle = label(module, "ModuleLabel", titleText, UDim2.new(1, -4, 0, 14),
+        UDim2.new(0, 2, 0.5, -12), 8, WHITE, Enum.Font.GothamBold)
+    moduleTitle.TextXAlignment = Enum.TextXAlignment.Center
+    local status = label(module, "ModuleStatus", "STANDBY", UDim2.new(1, -4, 0, 11),
+        UDim2.new(0, 2, 0.5, 3), 6, MUTED)
+    status.TextXAlignment = Enum.TextXAlignment.Center
     if titleText == "CORE" then status.Text = "ONLINE"
-    elseif titleText == "TRACE" then status.Text = "LOCAL PATH"
-    else status.Text = "SCANNING" end
+    elseif titleText == "TRACE" then status.Text = "LOCAL"
+    else status.Text = "SCAN" end
 end
 alternateHud.Visible = false
 
