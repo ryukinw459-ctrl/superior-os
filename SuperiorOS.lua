@@ -96,15 +96,17 @@ addFade("VignetteLeft", UDim2.new(0, 285, 1, 0),
 addFade("VignetteRight", UDim2.new(0, 285, 1, 0),
     UDim2.new(1, -285, 0, 0), 180, sideFade)
 
+-- Extra side seals cover narrow gaps on both screen edges on tall/mobile layouts.
 local sideSeal = {
-    NumberSequenceKeypoint.new(0, 0.70),
-    NumberSequenceKeypoint.new(0.42, 0.86),
+    NumberSequenceKeypoint.new(0, 0.48),
+    NumberSequenceKeypoint.new(0.38, 0.72),
+    NumberSequenceKeypoint.new(0.78, 0.94),
     NumberSequenceKeypoint.new(1, 1)
 }
-addFade("VignetteSealLeft", UDim2.new(0, 92, 1, 0),
+addFade("VignetteSealLeft", UDim2.new(0.19, 0, 1, 0),
     UDim2.new(0, 0, 0, 0), 0, sideSeal)
-addFade("VignetteSealRight", UDim2.new(0, 92, 1, 0),
-    UDim2.new(1, -92, 0, 0), 180, sideSeal)
+addFade("VignetteSealRight", UDim2.new(0.19, 0, 1, 0),
+    UDim2.new(1, 0, 0, 0), 180, sideSeal)
 
 addFade("VignetteTop", UDim2.new(1, 0, 0, 180),
     UDim2.new(0, 0, 0, 0), 90, horizontalFade)
@@ -228,15 +230,22 @@ local function setVisualTree(root, entering, duration)
         cacheVisualState(part)
         local goals = {}
         if part:IsA("GuiObject") then
-            goals.BackgroundTransparency = entering and part:GetAttribute("AnimBaseBackground") or 1
+            if entering then
+                goals.BackgroundTransparency = part:GetAttribute("AnimBaseBackground")
+            else
+                goals.BackgroundTransparency = 1
+            end
             if part:IsA("TextLabel") or part:IsA("TextButton") or part:IsA("TextBox") then
-                goals.TextTransparency = entering and part:GetAttribute("AnimBaseText") or 1
+                if entering then goals.TextTransparency = part:GetAttribute("AnimBaseText")
+                else goals.TextTransparency = 1 end
             end
             if part:IsA("ImageLabel") or part:IsA("ImageButton") then
-                goals.ImageTransparency = entering and part:GetAttribute("AnimBaseImage") or 1
+                if entering then goals.ImageTransparency = part:GetAttribute("AnimBaseImage")
+                else goals.ImageTransparency = 1 end
             end
         elseif part:IsA("UIStroke") then
-            goals.Transparency = entering and part:GetAttribute("AnimBaseStroke") or 1
+            if entering then goals.Transparency = part:GetAttribute("AnimBaseStroke")
+            else goals.Transparency = 1 end
         end
 
         if entering then
@@ -437,7 +446,7 @@ local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, co
     local expanded = true
     local originalVisible = {}
     local legacyTitle = panel:FindFirstChild("MiniMapTitle")
-    if legacyTitle then legacyTitle.Visible = false end
+    if legacyTitle then legacyTitle:Destroy() end
     for _, child in ipairs(panel:GetChildren()) do
         if child ~= header and child:IsA("GuiObject") then
             originalVisible[child] = child.Visible
@@ -464,7 +473,12 @@ local function makePanelMovableAndCollapsible(panel, titleText, expandedSize, co
             end
         else
             toggle.Text = "+"
-            task.delay(0.16, function()
+            for child, wasVisible in pairs(originalVisible) do
+                if child and child.Parent == panel and child ~= header and wasVisible then
+                    animateToggle(child)
+                end
+            end
+            task.delay(0.27, function()
                 if not expanded then
                     for child in pairs(originalVisible) do
                         if child and child.Parent == panel then child.Visible = false end
@@ -1645,4 +1659,4 @@ for _, descendant in ipairs(gui:GetDescendants()) do
     end
 end
 
-print("[SUPERIOR ORB V28.5 DYNAMIC] Consistent feature transitions + FX toggle fix + sealed side vignette")
+print("[SUPERIOR ORB V28.6 DYNAMIC] Consistent feature transitions + FX toggle fix + sealed side vignette")
