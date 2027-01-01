@@ -169,16 +169,23 @@ local function animateIn(obj, duration)
         obj:SetAttribute("BaseBackgroundTransparency", obj.BackgroundTransparency)
     end
     local baseTransparency = obj:GetAttribute("BaseBackgroundTransparency")
+    local targetPosition = obj.Position
     obj.Visible = true
     if not animationsEnabled then
         obj.BackgroundTransparency = baseTransparency
         return
     end
+    local scale = obj:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+    scale.Parent = obj
+    scale.Scale = 0.92
+    obj.Position = targetPosition + UDim2.fromOffset(0, 22)
     obj.BackgroundTransparency = 1
-    local tween = TweenService:Create(obj, TweenInfo.new(duration or 0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+    local info = TweenInfo.new(duration or 0.38, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    TweenService:Create(obj, info, {
+        Position = targetPosition,
         BackgroundTransparency = baseTransparency
-    })
-    tween:Play()
+    }):Play()
+    TweenService:Create(scale, info, {Scale = 1}):Play()
 end
 local function animateToggle(obj)
     if not obj then return end
@@ -188,21 +195,28 @@ local function animateToggle(obj)
                 obj:SetAttribute("BaseBackgroundTransparency", obj.BackgroundTransparency)
             end
             local baseTransparency = obj:GetAttribute("BaseBackgroundTransparency")
-            local tween = TweenService:Create(obj, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+            local targetPosition = obj.Position
+            local scale = obj:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+            scale.Parent = obj
+            local info = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+            TweenService:Create(obj, info, {
+                Position = targetPosition + UDim2.fromOffset(0, -12),
                 BackgroundTransparency = 1
-            })
-            tween:Play()
-            tween.Completed:Once(function()
+            }):Play()
+            TweenService:Create(scale, info, {Scale = 0.96}):Play()
+            task.delay(0.22, function()
                 if obj and obj.Parent then
                     obj.Visible = false
+                    obj.Position = targetPosition
                     obj.BackgroundTransparency = baseTransparency
+                    scale.Scale = 1
                 end
             end)
         else
             obj.Visible = false
         end
     else
-        animateIn(obj, 0.28)
+        animateIn(obj, 0.38)
     end
 end
 
@@ -1221,7 +1235,7 @@ end)
 -- V28 Dynamic: every GUI button can be repositioned while the global switch is in MOVE.
 -- The speed knob is excluded because dragging it changes the ORB speed directly.
 for _, descendant in ipairs(gui:GetDescendants()) do
-    if descendant:IsA("TextButton") and descendant ~= speedKnob then
+    if descendant:IsA("TextButton") and descendant ~= speedKnob and descendant ~= speedDragBar then
         tornarMovel(descendant)
     end
 end
@@ -1432,7 +1446,7 @@ local hudStyle = 1
 local hudStyleButton = Instance.new("TextButton")
 hudStyleButton.Name = "HudStyleSwitch"
 hudStyleButton.Size = UDim2.fromOffset(76, 28)
-hudStyleButton.Position = UDim2.new(1, -88, 0, 112)
+hudStyleButton.Position = UDim2.new(1, -88, 0, 150)
 hudStyleButton.BackgroundColor3 = BLACK
 hudStyleButton.BackgroundTransparency = 0.12
 hudStyleButton.Text = "HUD // 01"
@@ -1461,7 +1475,7 @@ end)
 local animationButton = Instance.new("TextButton")
 animationButton.Name = "AnimationToggle"
 animationButton.Size = UDim2.fromOffset(76, 26)
-animationButton.Position = UDim2.new(1, -88, 0, 145)
+animationButton.Position = UDim2.new(1, -88, 0, 184)
 animationButton.BackgroundColor3 = BLACK
 animationButton.BackgroundTransparency = 0.12
 animationButton.Text = "FX // ON"
@@ -1480,12 +1494,20 @@ animationButton.Activated:Connect(function()
 end)
 
 -- Initial holographic entrance sequence, staggered to avoid a single heavy burst.
-local introTargets = {left, right, center, infoPanel, awarenessPanel, speedPanel}
+local introTargets = {left, right, center, infoPanel, awarenessPanel, tracePanel, speedPanel}
 for index, target in ipairs(introTargets) do
     target.Visible = false
-    task.delay(0.08 * (index - 1), function()
+    task.delay(0.18 * (index - 1), function()
         if target and target.Parent then animateIn(target, 0.3) end
     end)
 end
 
-print("[SUPERIOR ORB V28.2 DYNAMIC] Animated HUD + dual style + draggable speed panel + optimized decorative scan")
+-- Register controls created after the initial GUI pass (HUD style + FX switches).
+-- Drag registration is idempotent, so existing controls keep their original handlers.
+for _, descendant in ipairs(gui:GetDescendants()) do
+    if descendant:IsA("TextButton") and descendant ~= speedKnob and descendant ~= speedDragBar then
+        tornarMovel(descendant)
+    end
+end
+
+print("[SUPERIOR ORB V28.3 DYNAMIC] Slide/scale animations + restored LOCK/MOVE layout + all feature buttons draggable")
